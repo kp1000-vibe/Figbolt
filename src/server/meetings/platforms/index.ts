@@ -51,7 +51,13 @@ const FETCH: Record<VideoPlatform, Fetcher> = {
 
 export async function importPlatformTranscript(ctx: Ctx, meetingId: string): Promise<PlatformImport> {
   const [meeting] = await ctx.db
-    .select({ id: meetings.id, meetingUrl: meetings.meetingUrl, startsAt: meetings.startsAt, endsAt: meetings.endsAt })
+    .select({
+      id: meetings.id,
+      meetingUrl: meetings.meetingUrl,
+      startsAt: meetings.startsAt,
+      endsAt: meetings.endsAt,
+      organizerId: meetings.organizerId,
+    })
     .from(meetings)
     .where(and(scope(ctx, meetings), eq(meetings.id, meetingId)))
     .limit(1);
@@ -75,7 +81,9 @@ export async function importPlatformTranscript(ctx: Ctx, meetingId: string): Pro
   }
 
   const { freshAccessToken } = await import('../../integrations/oauth');
-  const token = await freshAccessToken(ctx, PLATFORM_PROVIDER[platform]);
+  // The host can always see the recording, so the organiser's own connection
+  // is tried first; a teammate's (same workspace only) is the fallback.
+  const token = await freshAccessToken(ctx, PLATFORM_PROVIDER[platform], { userId: meeting.organizerId });
   if (!token) {
     return { status: 'not_connected', message: `Connect ${label} in Integrations to fetch its transcripts.` };
   }

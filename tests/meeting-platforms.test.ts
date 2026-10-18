@@ -332,6 +332,61 @@ describe('importing onto the meeting', () => {
         attendeeEmails: ['rosa@example.test'],
         video: 'zoom',
       }),
-    ).rejects.toThrow(/Connect Zoom/);
+    ).rejects.toThrow(/Connect your own Zoom/);
+  });
+});
+
+/* ── Whose login is used ──────────────────────────────────────────────────── */
+
+describe('connections stay with the customer and their teammates', () => {
+  let h: Harness;
+  let mateId: string;
+  let newcomerId: string;
+
+  beforeAll(async () => {
+    h = await createHarness();
+    const { users, workspaceMembers } = await import('@/db/schema');
+    const { encryptSecret } = await import('@/lib/security/crypto');
+    const [mate, newcomer] = await h.db
+      .insert(users)
+      .values([
+        { email: `mate-${Date.now()}@example.test`, name: 'Teammate' },
+        { email: `new-${Date.now()}@example.test`, name: 'Newcomer' },
+      ])
+      .returning({ id: users.id });
+    mateId = mate!.id;
+    newcomerId = newcomer!.id;
+    await h.db.insert(workspaceMembers).values([
+      { workspaceId: h.workspaceId, userId: mateId, role: 'member', status: 'active' },
+      { workspaceId: h.workspaceId, userId: newcomerId, role: 'member', status: 'active' },
+    ]);
+    const owner = h.ctxFor('owner').userId!;
+    const seal = (t: string) => encryptSecret(JSON.stringify({ accessToken: t, refreshToken: null }));
+    await h.db.insert(integrations).values([
+      { workspaceId: h.workspaceId, provider: 'zoom', userId: owner, status: 'connected', mode: 'live', encryptedTokens: seal('owner-zoom') },
+      { workspaceId: h.workspaceId, provider: 'zoom', userId: mateId, status: 'connected', mode: 'live', encryptedTokens: seal('mate-zoom') },
+    ]);
+  });
+  afterAll(async () => h.cleanup());
+
+  it("uses your own login first, and a named teammate's when asked", async () => {
+    const { freshAccessToken } = await import('@/server/integrations/oauth');
+    const ctx = h.ctxFor('owner');
+    expect(await freshAccessToken(ctx, 'zoom')).toBe('owner-zoom');
+    expect(await freshAccessToken(ctx, 'zoom', { userId: mateId })).toBe('mate-zoom');
+  });
+
+  it("never borrows a teammate's login where it would act as them", async () => {
+    const { freshAccessToken } = await import('@/server/integrations/oauth');
+    const ctx = h.ctxFor('owner');
+    expect(await freshAccessToken(ctx, 'zoom', { userId: newcomerId, strict: true })).toBeNull();
+    // Reading a transcript may fall back to a teammate in the same workspace.
+    expect(await freshAccessToken(ctx, 'zoom', { userId: newcomerId })).not.toBeNull();
+  });
+
+  it('never reaches another customer', async () => {
+    const { freshAccessToken } = await import('@/server/integrations/oauth');
+    expect(await freshAccessToken(h.otherCtx, 'zoom')).toBeNull();
+    expect(await freshAccessToken(h.otherCtx, 'zoom', { userId: mateId })).toBeNull();
   });
 });

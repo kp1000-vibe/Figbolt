@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import { integrations, type IntegrationProvider } from '@/db/schema';
 import { env } from '@/lib/env';
 import { appOrigin } from '@/lib/app-url';
@@ -366,11 +366,21 @@ const REFRESH_SKEW_MS = 2 * 60_000;
  * Returns null rather than throwing when there is no connection — an
  * unconnected calendar is an ordinary state, and the caller falls back to the
  * .ics path.
+ *
+ * Connections never cross workspaces: only this customer and their teammates
+ * can use them. Within the workspace, `userId` picks whose: that person's own
+ * connection is preferred, and with `strict` it is the only one allowed —
+ * creating a Zoom meeting on a teammate's account would make them the host.
+ * Without `userId`, the acting user's connection is still preferred.
  */
 export async function freshAccessToken(
   ctx: Ctx,
   provider: IntegrationProvider,
+  options: { userId?: string | null; strict?: boolean } = {},
 ): Promise<string | null> {
+  const who = options.userId === undefined ? ctx.userId : options.userId;
+  if (options.strict && !who) return null;
+
   const [row] = await ctx.db
     .select({
       id: integrations.id,
@@ -379,7 +389,18 @@ export async function freshAccessToken(
       status: integrations.status,
     })
     .from(integrations)
-    .where(and(scope(ctx, integrations), eq(integrations.provider, provider)))
+    .where(
+      and(
+        scope(ctx, integrations),
+        eq(integrations.provider, provider),
+        isNotNull(integrations.encryptedTokens),
+        options.strict && who ? eq(integrations.userId, who) : undefined,
+      ),
+    )
+    .orderBy(
+      ...(who ? [sql`case when ${integrations.userId} = ${who} then 0 else 1 end`] : []),
+      desc(integrations.updatedAt),
+    )
     .limit(1);
 
   if (!row?.encryptedTokens) return null;
@@ -397,7 +418,7 @@ export async function freshAccessToken(
   if (!stale) return stored.accessToken;
 
   if (!stored.refreshToken) {
-    await markError(ctx, provider, 'The access token expired and no refresh token is stored. Reconnect.');
+    await markError(ctx, row.id, 'The access token expired and no refresh token is stored. Reconnect.');
     return null;
   }
 
@@ -417,7 +438,7 @@ export async function freshAccessToken(
     });
 
     if (!res.ok) {
-      await markError(ctx, provider, `Token refresh failed (${res.status}). Reconnect the account.`);
+      await markError(ctx, row.id, `Token refresh failed (${res.status}). Reconnect the account.`);
       return null;
     }
 
@@ -427,7 +448,7 @@ export async function freshAccessToken(
       expires_in?: number;
     };
     if (!json.access_token) {
-      await markError(ctx, provider, 'Token refresh returned no access token.');
+      await markError(ctx, row.id, 'Token refresh returned no access token.');
       return null;
     }
 
@@ -452,14 +473,15 @@ export async function freshAccessToken(
 
     return json.access_token;
   } catch (err) {
-    await markError(ctx, provider, `Token refresh error: ${(err as Error).message.slice(0, 200)}`);
+    await markError(ctx, row.id, `Token refresh error: ${(err as Error).message.slice(0, 200)}`);
     return null;
   }
 }
 
-async function markError(ctx: Ctx, provider: IntegrationProvider, message: string): Promise<void> {
+/** Marks the one connection that failed, not every teammate's. */
+async function markError(ctx: Ctx, integrationId: string, message: string): Promise<void> {
   await ctx.db
     .update(integrations)
     .set({ status: 'error', lastError: message, updatedAt: new Date() })
-    .where(and(scope(ctx, integrations), eq(integrations.provider, provider)));
+    .where(and(scope(ctx, integrations), eq(integrations.id, integrationId)));
 }

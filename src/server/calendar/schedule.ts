@@ -89,8 +89,10 @@ export async function videoAvailability(
 ): Promise<Record<'zoom' | 'google_meet' | 'ms_teams', boolean>> {
   const live = env.INTEGRATION_MODE === 'live';
   const { freshAccessToken } = await import('../integrations/oauth');
+  // Your own connection: a link made on a teammate's account would make the
+  // teammate the host (Zoom) or put the event on their calendar (Meet, Teams).
   const has = async (p: 'zoom' | 'google_calendar' | 'outlook_calendar') =>
-    live && Boolean(await freshAccessToken(ctx, p).catch(() => null));
+    live && Boolean(await freshAccessToken(ctx, p, { strict: true }).catch(() => null));
   return {
     zoom: Boolean(env.ZOOM_CLIENT_ID) && (await has('zoom')),
     google_meet:
@@ -103,7 +105,7 @@ export async function videoAvailability(
 }
 
 const VIDEO_UNAVAILABLE: Record<'zoom' | 'google_meet' | 'ms_teams', string> = {
-  zoom: 'Connect Zoom in Integrations to add Zoom links.',
+  zoom: 'Connect your own Zoom account in Integrations to add Zoom links.',
   google_meet: 'Google Meet links are created by Google Calendar. Connect Google Calendar in Integrations first.',
   ms_teams: 'Teams links are created by Outlook Calendar. Connect Outlook Calendar in Integrations first.',
 };
@@ -268,7 +270,7 @@ export async function scheduleMeeting(
   if (video === 'zoom') {
     try {
       const { freshAccessToken } = await import('../integrations/oauth');
-      const token = await freshAccessToken(ctx, 'zoom');
+      const token = await freshAccessToken(ctx, 'zoom', { userId: organizer.id, strict: true });
       if (!token) throw new Error(VIDEO_UNAVAILABLE.zoom);
       const { createZoomMeeting } = await import('../meetings/platforms/clients');
       const zoom = await createZoomMeeting(token, {
@@ -287,7 +289,7 @@ export async function scheduleMeeting(
   }
 
   if (provider.delivers) {
-    const auth = await organiserCalendarAuth(ctx);
+    const auth = await organiserCalendarAuth(ctx, organizer.id);
     if (!auth) {
       failure = `No connected ${provider.name} calendar for the organiser.`;
     } else {
@@ -425,13 +427,13 @@ export async function scheduleMeeting(
  * Returns null rather than throwing when nothing is connected — an unconnected
  * calendar is an ordinary state, not an error, and the .ics path still works.
  */
-async function organiserCalendarAuth(ctx: Ctx): Promise<CalendarAuth | null> {
+async function organiserCalendarAuth(ctx: Ctx, organizerId: string): Promise<CalendarAuth | null> {
   const provider = env.CALENDAR_PROVIDER === 'microsoft' ? 'outlook_calendar' : 'google_calendar';
   // freshAccessToken refreshes an expired grant before handing it back. A
   // token minted this morning would otherwise fail on an afternoon booking,
   // and the failure would look like "the calendar is not connected".
   const { freshAccessToken } = await import('../integrations/oauth');
-  const accessToken = await freshAccessToken(ctx, provider);
+  const accessToken = await freshAccessToken(ctx, provider, { userId: organizerId });
   if (!accessToken) return null;
   return { accessToken };
 }
