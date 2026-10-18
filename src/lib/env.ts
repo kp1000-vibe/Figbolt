@@ -47,6 +47,8 @@ const schema = z.object({
   GOOGLE_SITE_VERIFICATION: optional,
   /** Comma-separated emails allowed to see /admin/site-analytics. Unset: nobody. */
   SITE_ADMIN_EMAILS: optional,
+  /** Vercel sends this as a Bearer token to scheduled jobs under /api/cron. */
+  CRON_SECRET: optional,
   BING_SITE_VERIFICATION: optional,
   /** api.typesafe.ai key. The SDK and docs both call it TYPESAFE_API_KEY. */
   TYPESAFE_API_KEY: optional,
@@ -122,6 +124,9 @@ const schema = z.object({
   MICROSOFT_OAUTH_CLIENT_ID: optional,
   MICROSOFT_OAUTH_CLIENT_SECRET: optional,
   MICROSOFT_TENANT_ID: optional,
+  /** Zoom OAuth app (General app, user-managed): create meetings, read transcripts. */
+  ZOOM_CLIENT_ID: optional,
+  ZOOM_CLIENT_SECRET: optional,
 
   /**
    * Speech-to-text for meeting recordings. `none` means no automatic

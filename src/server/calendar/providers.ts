@@ -94,7 +94,7 @@ class GoogleCalendarProvider implements CalendarProvider {
           displayName: a.name,
           optional: a.required === false,
         })),
-        ...(event.meetingUrl
+        ...(event.meetingUrl || event.noConference
           ? {}
           : {
               conferenceData: {
@@ -175,8 +175,8 @@ class MicrosoftCalendarProvider implements CalendarProvider {
           type: a.required === false ? 'optional' : 'required',
         })),
         // Graph creates the Teams link itself when asked.
-        isOnlineMeeting: !event.meetingUrl,
-        onlineMeetingProvider: event.meetingUrl ? undefined : 'teamsForBusiness',
+        isOnlineMeeting: !event.meetingUrl && !event.noConference,
+        onlineMeetingProvider: event.meetingUrl || event.noConference ? undefined : 'teamsForBusiness',
       }),
       signal: AbortSignal.timeout(30_000),
     });

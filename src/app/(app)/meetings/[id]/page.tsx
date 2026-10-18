@@ -21,6 +21,7 @@ import { MeetingActions } from './meeting-actions';
 import { CapturePanel } from './capture-panel';
 import { pendingActionsForMeeting } from '@/server/meetings/propose';
 import { transcriptionAvailable } from '@/server/meetings/transcribe';
+import { detectPlatform, PLATFORM_LABEL } from '@/lib/meetings/platform';
 import { AlertTriangle, NavIcon, Play } from '@/components/layout/icons';
 import { dayMonth, money, shortDate, timeOfDay, titleCase } from '@/lib/utils';
 
@@ -134,7 +135,7 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
             <p className="mt-0.5 text-2xs text-text-muted text-pretty">
               {meeting.recordingUrl
                 ? 'Playback is handled by the meeting provider.'
-                : 'Connect Zoom or Google Meet in Integrations to attach recordings. Intelligence below is derived from the transcript, which does not require one.'}
+                : 'Intelligence below is derived from the transcript. Zoom, Google Meet and Teams transcripts are fetched automatically once the call has been transcribed.'}
             </p>
           </div>
           {meeting.meetingUrl && (
@@ -251,6 +252,11 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
             transcriptionStatus={meeting.transcriptionStatus}
             transcriptionError={meeting.transcriptionError}
             transcriptionAvailable={canAutoTranscribe}
+            platformLabel={(() => {
+              const p = detectPlatform(meeting.meetingUrl);
+              return p ? PLATFORM_LABEL[p] : null;
+            })()}
+            callEnded={(meeting.endsAt ?? meeting.startsAt).getTime() <= Date.now()}
             actionsProposed={Boolean(meeting.actionsProposedAt)}
             proposals={proposals.map((p) => ({
               id: p.id,

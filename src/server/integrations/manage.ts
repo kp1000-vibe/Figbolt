@@ -305,7 +305,15 @@ export async function runSync(
     } else {
       const { resolveConnector, hasConnector } = await import('./connectors');
 
-      if (!hasConnector(provider)) {
+      if (provider === 'zoom' || provider === 'google_meet' || provider === 'ms_teams') {
+        // Nothing to page through: transcripts are fetched per meeting, by the
+        // meeting's own link, for calls from the last week that lack one.
+        const { importRecentPlatformTranscripts } = await import('../meetings/platforms');
+        const r = await importRecentPlatformTranscripts(ctx);
+        processed = r.checked;
+        created = r.imported;
+        detail = `Checked ${r.checked} recent call(s) with a video link; imported ${r.imported} transcript(s).`;
+      } else if (!hasConnector(provider)) {
         // Said plainly rather than reported as a successful sync of nothing,
         // which is what this used to do and is how an integrations page ends
         // up lying about which connectors work.

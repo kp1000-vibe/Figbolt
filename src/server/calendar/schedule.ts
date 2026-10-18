@@ -5,7 +5,7 @@ import { scope, ValidationError, type Ctx } from '../context';
 import { record } from '../audit';
 import { addActivity, addTimelineEvent } from '../memory/timeline';
 import { resolveParties } from '../memory/ingest';
-import { buildIcs, icsUid, type IcsAttendee } from './ics';
+import { buildIcs, icsUid, type IcsAttendee, type IcsEvent } from './ics';
 import { getCalendarProvider, type CalendarAuth } from './providers';
 
 /**
@@ -42,6 +42,12 @@ export type ScheduleMeetingInput = {
   location?: string;
   /** An existing conferencing link. Omit to let the provider create one. */
   meetingUrl?: string;
+  /**
+   * Which video call to attach. `auto` (the default) lets the connected
+   * calendar add its own: Meet for Google, Teams for Microsoft. `none` is for
+   * in-person and phone meetings. Ignored when `meetingUrl` is given.
+   */
+  video?: VideoChoice;
   accountId?: string;
   opportunityId?: string;
   /** Defaults to the acting user. */
@@ -67,6 +73,39 @@ export type ScheduleMeetingResult = {
   attendees: string[];
   /** Populated when the invite could not be delivered. */
   error?: string;
+};
+
+export type VideoChoice = 'auto' | 'zoom' | 'google_meet' | 'ms_teams' | 'none';
+
+/**
+ * Which video platforms can be attached right now.
+ *
+ * Meet and Teams links come from the calendar event itself, so they need that
+ * calendar to be the live one. Zoom has its own API and needs a Zoom
+ * connection. Read by the scheduling form, and checked again on submit.
+ */
+export async function videoAvailability(
+  ctx: Ctx,
+): Promise<Record<'zoom' | 'google_meet' | 'ms_teams', boolean>> {
+  const live = env.INTEGRATION_MODE === 'live';
+  const { freshAccessToken } = await import('../integrations/oauth');
+  const has = async (p: 'zoom' | 'google_calendar' | 'outlook_calendar') =>
+    live && Boolean(await freshAccessToken(ctx, p).catch(() => null));
+  return {
+    zoom: Boolean(env.ZOOM_CLIENT_ID) && (await has('zoom')),
+    google_meet:
+      env.CALENDAR_PROVIDER === 'google' && Boolean(env.GOOGLE_OAUTH_CLIENT_ID) && (await has('google_calendar')),
+    ms_teams:
+      env.CALENDAR_PROVIDER === 'microsoft' &&
+      Boolean(env.MICROSOFT_OAUTH_CLIENT_ID) &&
+      (await has('outlook_calendar')),
+  };
+}
+
+const VIDEO_UNAVAILABLE: Record<'zoom' | 'google_meet' | 'ms_teams', string> = {
+  zoom: 'Connect Zoom in Integrations to add Zoom links.',
+  google_meet: 'Google Meet links are created by Google Calendar. Connect Google Calendar in Integrations first.',
+  ms_teams: 'Teams links are created by Outlook Calendar. Connect Outlook Calendar in Integrations first.',
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -111,6 +150,12 @@ export async function scheduleMeeting(
   }
 
   const endsAt = new Date(input.startsAt.getTime() + input.durationMinutes * 60_000);
+
+  const video: VideoChoice = input.meetingUrl ? 'auto' : (input.video ?? 'auto');
+  if (video === 'zoom' || video === 'google_meet' || video === 'ms_teams') {
+    const available = await videoAvailability(ctx);
+    if (!available[video]) throw new ValidationError(VIDEO_UNAVAILABLE[video]);
+  }
 
   // ── 2. Resolve who this is with ──────────────────────────────────────────
   const organizerId = input.organizerId ?? ctx.userId;
@@ -198,17 +243,18 @@ export async function scheduleMeeting(
     name: contactByEmail.get(email)?.name ?? undefined,
   }));
 
-  const event = {
+  const event: IcsEvent = {
     uid: icsUid(meetingId),
     title,
     description: input.description,
     location: input.location,
     meetingUrl: input.meetingUrl,
+    noConference: video === 'none' || undefined,
     startsAt: input.startsAt,
     endsAt,
     organizer: { email: organizer.email, name: organizer.name ?? undefined },
     attendees: icsAttendees,
-    method: 'REQUEST' as const,
+    method: 'REQUEST',
   };
 
   // ── 5. Best-effort delivery ──────────────────────────────────────────────
@@ -216,6 +262,29 @@ export async function scheduleMeeting(
   let eventId: string | null = null;
   let meetingUrl: string | null = input.meetingUrl ?? null;
   let failure: string | null = null;
+
+  // A Zoom link is made first, so the calendar event and the emailed
+  // invitation both carry it (and the calendar does not add a Meet as well).
+  if (video === 'zoom') {
+    try {
+      const { freshAccessToken } = await import('../integrations/oauth');
+      const token = await freshAccessToken(ctx, 'zoom');
+      if (!token) throw new Error(VIDEO_UNAVAILABLE.zoom);
+      const { createZoomMeeting } = await import('../meetings/platforms/clients');
+      const zoom = await createZoomMeeting(token, {
+        topic: title,
+        startsAt: input.startsAt,
+        durationMinutes: input.durationMinutes,
+        agenda: input.description,
+      });
+      meetingUrl = zoom.joinUrl;
+      event.meetingUrl = zoom.joinUrl;
+    } catch (err) {
+      failure = `No Zoom link: ${(err as Error).message}`.slice(0, 400);
+      // Do not let the calendar quietly substitute a different platform.
+      event.noConference = true;
+    }
+  }
 
   if (provider.delivers) {
     const auth = await organiserCalendarAuth(ctx);

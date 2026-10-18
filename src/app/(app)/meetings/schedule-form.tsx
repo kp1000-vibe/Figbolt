@@ -4,7 +4,7 @@ import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, Field, Input, Select, Textarea } from '@/components/ui/primitives';
 import { Modal, useToast } from '@/components/ui/feedback';
-import { scheduleMeetingAction, type ActionState } from './actions';
+import { scheduleMeetingAction, videoOptionsAction, type ActionState } from './actions';
 
 /**
  * Schedule a meeting with a customer.
@@ -62,6 +62,24 @@ function ScheduleModal({
   const [pending, setPending] = React.useState(false);
 
   const defaults = React.useMemo(() => nextWorkingSlot(), []);
+
+  // Which platforms can add a link right now. Checked again on submit.
+  const [available, setAvailable] = React.useState<Record<Platform, boolean> | null>(null);
+  const [video, setVideo] = React.useState<VideoChoice>('none');
+  React.useEffect(() => {
+    let live = true;
+    videoOptionsAction()
+      .then((a) => {
+        if (!live) return;
+        setAvailable(a);
+        const first = PLATFORMS.find((p) => a[p.id]);
+        setVideo(first ? first.id : 'link');
+      })
+      .catch(() => live && setVideo('link'));
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const onSubmit = async (formData: FormData) => {
     setPending(true);
@@ -134,12 +152,39 @@ function ScheduleModal({
         </Field>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Location" hint="Optional.">
-            <Input name="location" maxLength={300} placeholder="Zoom / their office" />
+          <Field
+            label="Video call"
+            hint={
+              available && !PLATFORMS.some((p) => available[p.id])
+                ? 'Connect Zoom, Google Calendar (Meet) or Outlook (Teams) in Integrations to add a link for you.'
+                : 'The link is created for you and added to the invitation.'
+            }
+          >
+            <Select
+              name="video"
+              value={video}
+              onChange={(e) => setVideo(e.target.value as VideoChoice)}
+              disabled={!available}
+            >
+              {PLATFORMS.map((p) => (
+                <option key={p.id} value={p.id} disabled={!available?.[p.id]}>
+                  {p.label}
+                  {available && !available[p.id] ? ` (${p.needs})` : ''}
+                </option>
+              ))}
+              <option value="link">Paste a link</option>
+              <option value="none">No video (in person or phone)</option>
+            </Select>
           </Field>
-          <Field label="Video link" hint="Leave blank to let the calendar create one.">
-            <Input name="meetingUrl" maxLength={500} placeholder="https://…" />
-          </Field>
+          {video === 'link' ? (
+            <Field label="Video link" hint="Zoom, Meet, Teams or any other https:// link.">
+              <Input name="meetingUrl" type="url" required maxLength={500} placeholder="https://…" />
+            </Field>
+          ) : (
+            <Field label="Location" hint="Optional.">
+              <Input name="location" maxLength={300} placeholder="Their office, or a phone number" />
+            </Field>
+          )}
         </div>
 
         {accountId && <input type="hidden" name="accountId" value={accountId} />}
@@ -168,6 +213,15 @@ function ScheduleModal({
     </Modal>
   );
 }
+
+type Platform = 'zoom' | 'google_meet' | 'ms_teams';
+type VideoChoice = Platform | 'link' | 'none';
+
+const PLATFORMS: { id: Platform; label: string; needs: string }[] = [
+  { id: 'google_meet', label: 'Google Meet', needs: 'connect Google Calendar' },
+  { id: 'ms_teams', label: 'Microsoft Teams', needs: 'connect Outlook Calendar' },
+  { id: 'zoom', label: 'Zoom', needs: 'connect Zoom' },
+];
 
 /** Tomorrow at 10:00 local, as the two values the date/time inputs want. */
 function nextWorkingSlot(): { date: string; time: string } {

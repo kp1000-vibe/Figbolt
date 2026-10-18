@@ -23,6 +23,8 @@ export type IcsEvent = {
   description?: string;
   location?: string;
   meetingUrl?: string;
+  /** Ask the calendar not to attach its own Meet/Teams link (in person, phone). */
+  noConference?: boolean;
   startsAt: Date;
   endsAt: Date;
   organizer: { email: string; name?: string };

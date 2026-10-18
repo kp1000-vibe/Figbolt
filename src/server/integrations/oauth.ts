@@ -49,6 +49,16 @@ type OAuthSpec = {
   authorizeParams?: Record<string, string>;
   clientId: () => string | undefined;
   clientSecret: () => string | undefined;
+  /**
+   * How the client authenticates at the token endpoint. Google and Microsoft
+   * take the secret in the form body; Zoom wants HTTP Basic.
+   */
+  clientAuth?: 'body' | 'basic';
+  /**
+   * False when the provider takes its scopes from the app's own settings
+   * rather than the authorize URL (Zoom), so the two cannot disagree.
+   */
+  sendScopes?: boolean;
   /** Reads the connected account's own identifier, for the UI label. */
   identify?: (accessToken: string) => Promise<string | null>;
 };
@@ -97,6 +107,45 @@ const MICROSOFT: OAuthSpec = {
   },
 };
 
+const ZOOM: OAuthSpec = {
+  authorizeUrl: 'https://zoom.us/oauth/authorize',
+  tokenUrl: 'https://zoom.us/oauth/token',
+  clientAuth: 'basic',
+  sendScopes: false,
+  clientId: () => env.ZOOM_CLIENT_ID,
+  clientSecret: () => env.ZOOM_CLIENT_SECRET,
+  async identify(accessToken) {
+    const res = await fetch('https://api.zoom.us/v2/users/me', {
+      headers: { authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { email?: string };
+    return json.email ?? null;
+  },
+};
+
+/**
+ * The token request for a spec: credentials in the body, or as HTTP Basic.
+ * Exported for tests; the secret never appears in a URL either way.
+ */
+export function tokenRequest(
+  spec: Pick<OAuthSpec, 'clientAuth'>,
+  clientId: string,
+  clientSecret: string,
+  params: Record<string, string>,
+): { headers: Record<string, string>; body: string } {
+  const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded' };
+  if (spec.clientAuth === 'basic') {
+    headers.authorization = `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`;
+    return { headers, body: new URLSearchParams(params).toString() };
+  }
+  return {
+    headers,
+    body: new URLSearchParams({ ...params, client_id: clientId, client_secret: clientSecret }).toString(),
+  };
+}
+
 /** Which providers this flow supports. Anything absent stays demo-only. */
 const OAUTH: Partial<Record<IntegrationProvider, OAuthSpec>> = {
   gmail: GOOGLE,
@@ -106,6 +155,8 @@ const OAUTH: Partial<Record<IntegrationProvider, OAuthSpec>> = {
   outlook_calendar: MICROSOFT,
   onedrive: MICROSOFT,
   ms_teams: MICROSOFT,
+  google_meet: GOOGLE,
+  zoom: ZOOM,
 };
 
 export function supportsOAuth(provider: IntegrationProvider): boolean {
@@ -233,7 +284,7 @@ export function buildAuthorizeUrl(
     client_id: clientId,
     redirect_uri: redirectUri(provider),
     response_type: 'code',
-    scope: connector.scopes.join(' '),
+    ...(spec.sendScopes === false ? {} : { scope: connector.scopes.join(' ') }),
     state,
     code_challenge: challenge,
     code_challenge_method: 'S256',
@@ -271,15 +322,12 @@ export async function exchangeCode(
 
   const res = await fetch(spec.tokenUrl, {
     method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
+    ...tokenRequest(spec, clientId, clientSecret, {
       grant_type: 'authorization_code',
       code,
       redirect_uri: redirectUri(provider),
-      client_id: clientId,
-      client_secret: clientSecret,
       code_verifier: verifier,
-    }).toString(),
+    }),
     signal: AbortSignal.timeout(30_000),
   });
 
@@ -361,13 +409,10 @@ export async function freshAccessToken(
   try {
     const res = await fetch(spec.tokenUrl, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
+      ...tokenRequest(spec, clientId, clientSecret, {
         grant_type: 'refresh_token',
         refresh_token: stored.refreshToken,
-        client_id: clientId,
-        client_secret: clientSecret,
-      }).toString(),
+      }),
       signal: AbortSignal.timeout(30_000),
     });
 

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Field, Textarea } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/feedback';
 import {
+  importPlatformTranscriptAction,
   proposeActionsAction,
   transcribeMeetingAction,
   type ActionState,
@@ -36,6 +37,8 @@ export function CapturePanel({
   transcriptionStatus,
   transcriptionError,
   transcriptionAvailable,
+  platformLabel = null,
+  callEnded = true,
   actionsProposed,
   proposals,
 }: {
@@ -45,6 +48,9 @@ export function CapturePanel({
   transcriptionStatus: string;
   transcriptionError: string | null;
   transcriptionAvailable: boolean;
+  /** Zoom / Google Meet / Microsoft Teams, when the meeting link is one. */
+  platformLabel?: string | null;
+  callEnded?: boolean;
   actionsProposed: boolean;
   proposals: ProposedRow[];
 }) {
@@ -56,6 +62,8 @@ export function CapturePanel({
           status={transcriptionStatus}
           error={transcriptionError}
           canAutoTranscribe={transcriptionAvailable}
+          platformLabel={platformLabel}
+          callEnded={callEnded}
         />
       )}
 
@@ -74,16 +82,32 @@ function TranscriptCapture({
   status,
   error,
   canAutoTranscribe,
+  platformLabel,
+  callEnded,
 }: {
   meetingId: string;
   status: string;
   error: string | null;
   canAutoTranscribe: boolean;
+  platformLabel: string | null;
+  callEnded: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
   const [pending, setPending] = React.useState(false);
   const [showPaste, setShowPaste] = React.useState(false);
+
+  const fetchFromPlatform = async (formData: FormData) => {
+    setPending(true);
+    const result: ActionState = await importPlatformTranscriptAction({ ok: true, message: '' }, formData);
+    setPending(false);
+    toast({
+      tone: result.ok ? 'success' : 'error',
+      title: result.ok ? 'Transcript captured' : `No ${platformLabel} transcript yet`,
+      description: result.message,
+    });
+    if (result.ok) router.refresh();
+  };
 
   const run = async (formData: FormData) => {
     setPending(true);
@@ -125,6 +149,14 @@ function TranscriptCapture({
         )}
 
         <div className="mt-4 flex flex-wrap gap-2">
+          {platformLabel && callEnded && (
+            <form action={fetchFromPlatform}>
+              <input type="hidden" name="meetingId" value={meetingId} />
+              <Button type="submit" variant="primary" size="sm" disabled={pending}>
+                {pending ? 'Fetching…' : `Get transcript from ${platformLabel}`}
+              </Button>
+            </form>
+          )}
           {canAutoTranscribe && (
             <form action={run}>
               <input type="hidden" name="meetingId" value={meetingId} />

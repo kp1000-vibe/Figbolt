@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { ctxAssert, requireCtx, ValidationError } from '@/server/context';
 import { checkRateLimit } from '@/server/rate-limit';
-import { scheduleMeeting } from '@/server/calendar/schedule';
+import { scheduleMeeting, videoAvailability } from '@/server/calendar/schedule';
+import { importPlatformTranscript } from '@/server/meetings/platforms';
 import { importTranscript, transcribeMeeting } from '@/server/meetings/transcribe';
 import { proposeMeetingActions } from '@/server/meetings/propose';
 
@@ -27,7 +28,12 @@ const scheduleSchema = z.object({
   attendees: z.string().min(3, 'Invite at least one person.'),
   description: z.string().max(4000).optional(),
   location: z.string().max(300).optional(),
-  meetingUrl: z.string().max(500).optional(),
+  meetingUrl: z
+    .string()
+    .max(500)
+    .refine((v) => !v || /^https:\/\/\S+$/.test(v.trim()), 'The video link must start with https://')
+    .optional(),
+  video: z.enum(['auto', 'zoom', 'google_meet', 'ms_teams', 'none', 'link']).default('auto'),
   accountId: z.string().optional(),
   opportunityId: z.string().optional(),
   /** Minutes to add to get UTC, from the browser. */
@@ -61,6 +67,10 @@ export async function scheduleMeetingAction(
   }
   const startsAt = new Date(local.getTime() + input.tzOffsetMinutes * 60_000);
 
+  if (input.video === 'link' && !input.meetingUrl?.trim()) {
+    return { ok: false, message: 'Paste the video link, or pick another option.' };
+  }
+
   const attendeeEmails = input.attendees
     .split(/[,;\s]+/)
     .map((a) => a.trim())
@@ -74,7 +84,8 @@ export async function scheduleMeetingAction(
       durationMinutes: input.durationMinutes,
       attendeeEmails,
       location: input.location || undefined,
-      meetingUrl: input.meetingUrl || undefined,
+      meetingUrl: input.video === 'link' ? input.meetingUrl?.trim() || undefined : undefined,
+      video: input.video === 'link' ? 'auto' : input.video,
       accountId: input.accountId || undefined,
       opportunityId: input.opportunityId || undefined,
     });
@@ -100,6 +111,8 @@ export async function scheduleMeetingAction(
         `Meeting recorded, but nothing was sent — the calendar and email providers are ` +
         `in console mode. Set CALENDAR_PROVIDER and EMAIL_PROVIDER to invite ${who} for real.`;
     }
+
+    if (result.error?.startsWith('No Zoom link')) message += ` ${result.error}`;
 
     return { ok: true, meetingId: result.meetingId, message };
   } catch (err) {
@@ -177,5 +190,41 @@ export async function proposeActionsAction(
     if (err instanceof ValidationError) return { ok: false, message: err.message };
     console.error('[meetings] proposing actions failed:', err);
     return { ok: false, message: 'Could not propose actions.' };
+  }
+}
+
+/** Which video platforms the scheduling form can offer right now. */
+export async function videoOptionsAction(): Promise<Record<'zoom' | 'google_meet' | 'ms_teams', boolean>> {
+  const ctx = await requireCtx();
+  ctxAssert(ctx, 'meeting:manage');
+  return videoAvailability(ctx);
+}
+
+/** Fetch this meeting's transcript from Zoom, Google Meet or Teams. */
+export async function importPlatformTranscriptAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const ctx = await requireCtx();
+  ctxAssert(ctx, 'record:update');
+
+  const meetingId = String(formData.get('meetingId') ?? '');
+  if (!meetingId) return { ok: false, message: 'Missing meeting.' };
+
+  const limit = await checkRateLimit(`platform-transcript:${ctx.workspaceId}`, 30, 3600);
+  if (!limit.allowed) return { ok: false, message: 'Too many transcript fetches this hour.' };
+
+  try {
+    const result = await importPlatformTranscript(ctx, meetingId);
+    revalidatePath(`/meetings/${meetingId}`);
+    if (result.status === 'imported') {
+      return { ok: true, meetingId, message: `Imported ${result.segments} turns. Summary extracted.` };
+    }
+    if (result.status === 'already') return { ok: true, meetingId, message: 'This meeting already has a transcript.' };
+    return { ok: false, meetingId, message: result.message };
+  } catch (err) {
+    if (err instanceof ValidationError) return { ok: false, message: err.message };
+    console.error('[meetings] platform transcript failed:', err);
+    return { ok: false, message: 'Could not fetch the transcript.' };
   }
 }

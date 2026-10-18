@@ -51,6 +51,11 @@ export const IMPLEMENTED_NON_SYNC: readonly IntegrationProvider[] = [
   'plaud',
   'omi',
   'pocket',
+  // Video platforms: transcripts fetched per meeting by its own link, in
+  // src/server/meetings/platforms (Zoom also creates meeting links).
+  'zoom',
+  'google_meet',
+  'ms_teams',
   // Outbound only: src/server/voice. Calls out, reports back by webhook.
   'vapi',
 ];

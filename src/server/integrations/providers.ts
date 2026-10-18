@@ -105,7 +105,10 @@ const LEVELS: Partial<Record<IntegrationProvider, ProviderLevel>> = {
   outlook_mail: 'oauth',
   outlook_calendar: 'oauth',
   onedrive: 'oauth',
-  ms_teams: 'oauth',
+  // Transcript import in server/meetings/platforms; Zoom also creates links.
+  ms_teams: 'adapter',
+  zoom: 'adapter',
+  google_meet: 'adapter',
 };
 
 export function providerLevel(spec: ProviderSpec): ProviderLevel {
@@ -206,9 +209,15 @@ export const PROVIDERS: ProviderSpec[] = [
     name: 'Zoom',
     vendor: 'Zoom',
     kind: 'meetings',
-    description: 'Pull meeting recordings and transcripts for meeting intelligence.',
-    capabilities: ['Recording and transcript retrieval', 'Speaker attribution', 'Webhook on recording ready'],
-    scopes: ['recording:read', 'meeting:read'],
+    description:
+      'Add a Zoom link to meetings you schedule, and bring the transcript of each call onto the meeting once Zoom has it.',
+    capabilities: [
+      'One-tap Zoom link when scheduling',
+      'Cloud-recording transcript import, with speaker names',
+      'Matched to the meeting by its own link, not guessed',
+    ],
+    // Granular scopes; Zoom reads them from the app's settings, not the URL.
+    scopes: ['meeting:write:meeting', 'cloud_recording:read:list_recording_files', 'user:read:user'],
     requiredEnv: ['ZOOM_CLIENT_ID', 'ZOOM_CLIENT_SECRET'],
     perUser: true,
     docsUrl: 'https://developers.zoom.us',
@@ -218,9 +227,14 @@ export const PROVIDERS: ProviderSpec[] = [
     name: 'Google Meet',
     vendor: 'Google',
     kind: 'meetings',
-    description: 'Pull Meet recordings and captions where the workspace records them.',
-    capabilities: ['Recording and caption retrieval', 'Participant attribution'],
-    scopes: ['https://www.googleapis.com/auth/drive.readonly'],
+    description:
+      'Bring Google Meet transcripts onto the meeting once the call ends. Meet links are created by Google Calendar when you schedule.',
+    capabilities: [
+      'Transcript import via the Meet REST API, with speaker names',
+      'Meet link on meetings you schedule (through Google Calendar)',
+      'Matched to the meeting by its meeting code',
+    ],
+    scopes: ['https://www.googleapis.com/auth/meetings.space.readonly'],
     requiredEnv: ['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET'],
     perUser: true,
     docsUrl: 'https://developers.google.com/meet',
@@ -412,9 +426,14 @@ export const PROVIDERS: ProviderSpec[] = [
     name: 'Microsoft Teams',
     vendor: 'Microsoft',
     kind: 'meetings',
-    description: 'Sync Teams meetings, recordings and transcripts through Microsoft Graph.',
-    capabilities: ['Online meeting sync', 'Recording and transcript retrieval', 'Attendee resolution'],
-    scopes: ['OnlineMeetings.Read', 'OnlineMeetingTranscript.Read.All', 'offline_access'],
+    description:
+      'Bring Teams meeting transcripts onto the meeting through Microsoft Graph. Teams links are created by Outlook Calendar when you schedule.',
+    capabilities: [
+      'Transcript import, with speaker names',
+      'Teams link on meetings you schedule (through Outlook Calendar)',
+      'Matched to the meeting by its join link',
+    ],
+    scopes: ['User.Read', 'OnlineMeetings.Read', 'OnlineMeetingTranscript.Read.All', 'offline_access'],
     requiredEnv: ['MICROSOFT_OAUTH_CLIENT_ID', 'MICROSOFT_OAUTH_CLIENT_SECRET'],
     perUser: true,
     docsUrl: 'https://learn.microsoft.com/graph/api/resources/onlinemeeting',
