@@ -30,7 +30,8 @@ export function BoltLauncher({ onOpen }: { onOpen: () => void }) {
       aria-label="Ask Bolt"
       title="Ask Bolt  (⌘K)"
       className={[
-        'group fixed bottom-5 right-5 z-30 flex items-center gap-2.5',
+        // Phones reach Bolt from the centre tab instead.
+        'group fixed bottom-5 right-5 z-30 flex items-center gap-2.5 max-lg:hidden',
         'rounded-full bg-accent py-3 text-white shadow-[var(--shadow-lg)]',
         'transition-[width,padding,background-color] duration-200 ease-out',
         'hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2',

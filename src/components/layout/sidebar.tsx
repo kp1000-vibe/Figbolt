@@ -6,7 +6,8 @@ import { usePathname } from 'next/navigation';
 import { cn, initials } from '@/lib/utils';
 import { Badge, Button, Kbd } from '@/components/ui/primitives';
 import { NAV, isActive } from './nav';
-import { NavIcon, Close, LogOut, Menu, Monitor, Moon, Sun } from './icons';
+import { NavIcon, Close, LogOut, Monitor, Moon, Sun } from './icons';
+import { MobileTabBar, MobileTopBar } from './mobile-nav';
 import { useTheme } from './theme';
 import { LogoTile } from '@/components/brand/logo';
 
@@ -47,27 +48,8 @@ export function Sidebar({
 
   return (
     <>
-      {/* Mobile top bar */}
-      <div className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-bg/85 px-3 backdrop-blur-md lg:hidden">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => setMobileOpen(true)}
-          aria-label="Open navigation"
-          aria-expanded={mobileOpen}
-        >
-          <Menu />
-        </Button>
-        <Mark />
-        <button
-          type="button"
-          onClick={onOpenCommandBar}
-          className="ml-auto flex h-8 items-center gap-2 rounded-[var(--radius-md)] border border-border bg-surface px-2.5 text-xs text-text-subtle"
-        >
-          Ask anything
-          <Kbd>⌘K</Kbd>
-        </button>
-      </div>
+      <MobileTopBar onOpenCommandBar={onOpenCommandBar} />
+      <MobileTabBar counts={counts} menuOpen={mobileOpen} onOpenMenu={() => setMobileOpen(true)} />
 
       {mobileOpen && (
         <div

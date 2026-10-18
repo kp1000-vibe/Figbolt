@@ -66,7 +66,8 @@ export function AppShell({
           counts={counts}
           onOpenCommandBar={() => setCommandOpen(true)}
         />
-        <main className="min-w-0 flex-1">{children}</main>
+        {/* Room for the phone tab bar, which floats over the bottom of the page. */}
+        <main className="min-w-0 flex-1 max-lg:pb-[calc(4.5rem+env(safe-area-inset-bottom))]">{children}</main>
       </div>
       <BoltLauncher onOpen={() => setCommandOpen(true)} />
       <CommandBar open={commandOpen} onClose={() => setCommandOpen(false)} />

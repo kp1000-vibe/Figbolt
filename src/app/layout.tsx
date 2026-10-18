@@ -33,16 +33,18 @@ export const metadata: Metadata = {
   },
   // Added to the iOS home screen, open full-screen rather than in a Safari
   // tab. The manifest (src/app/manifest.ts) covers every other platform.
-  appleWebApp: { capable: true, title: SITE.name, statusBarStyle: 'default' },
+  appleWebApp: { capable: true, title: SITE.name, statusBarStyle: 'black' },
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#fcfcfd' },
-    { media: '(prefers-color-scheme: dark)', color: '#1c1d22' },
-  ],
+  // Let the app draw under the notch and home indicator; the phone chrome
+  // pads itself with the safe-area insets.
+  viewportFit: 'cover',
+  // The night sky at the top of the website and of the phone app's top bar,
+  // so the browser bar and status bar run into it without a seam.
+  themeColor: '#0b1030',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
