@@ -103,13 +103,13 @@ describe('reading a recording from the Pocket API', () => {
   });
 });
 
-describe('syncing recordings', () => {
-  let h: Harness;
-  beforeAll(async () => {
-    h = await createHarness();
-  });
-  afterAll(async () => h.cleanup());
+let h: Harness;
+beforeAll(async () => {
+  h = await createHarness();
+});
+afterAll(async () => h.cleanup());
 
+describe('syncing recordings', () => {
   const meetingFor = async (pocketId: string) => {
     const [m] = await h.db
       .select({ id: meetings.id, accountId: meetings.accountId })
@@ -176,12 +176,6 @@ describe('syncing recordings', () => {
 });
 
 describe('webhook signing secrets', () => {
-  let h: Harness;
-  beforeAll(async () => {
-    h = await createHarness();
-  });
-  afterAll(async () => h.cleanup());
-
   it("keeps each workspace's secrets to itself", async () => {
     await connectIntegration(h.ctxFor('owner'), 'pocket', { accessToken: 'pk_one', webhookSecret: 'whsec_one' });
     await connectIntegration(h.otherCtx, 'pocket', { accessToken: 'pk_two', webhookSecret: 'whsec_two' });

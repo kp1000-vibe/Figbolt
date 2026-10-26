@@ -510,7 +510,8 @@ registerTool(
     description: 'Create a new contact.',
     input: z.object({
       firstName: z.string().min(1).max(80),
-      lastName: z.string().min(1).max(80),
+      // Often only a first name is known, e.g. from a recorded conversation.
+      lastName: z.string().max(80).default(''),
       email: z.string().max(200).optional(),
       title: z.string().max(140).optional(),
       accountId: z.string().optional(),
@@ -524,7 +525,7 @@ registerTool(
     async preview(_tctx, input): Promise<ApprovalPreview> {
       return {
         kind: 'text',
-        body: `Create contact: ${input.firstName} ${input.lastName}${input.title ? `, ${input.title}` : ''}${
+        body: `Create contact: ${[input.firstName, input.lastName].filter(Boolean).join(' ')}${input.title ? `, ${input.title}` : ''}${
           input.email ? ` <${input.email}>` : ''
         }`,
       };

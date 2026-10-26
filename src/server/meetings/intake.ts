@@ -178,6 +178,17 @@ export async function intakeTranscript(
     console.error(`[intake] extraction failed for ${meetingId}:`, (err as Error).message);
   }
 
+  // A recording with no attendee emails (a pocket recorder, an upload) says
+  // nothing about who it was with. Work that out from the conversation:
+  // linked automatically on strong evidence, otherwise suggested for a
+  // person to confirm. Best-effort, like extraction.
+  try {
+    const { identifyMeetingCustomer } = await import('./customer');
+    await identifyMeetingCustomer(ctx, meetingId);
+  } catch (err) {
+    console.error(`[intake] customer identification failed for ${meetingId}:`, (err as Error).message);
+  }
+
   return {
     meetingId,
     transcriptId: row!.id,

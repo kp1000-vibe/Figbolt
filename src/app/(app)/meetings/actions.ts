@@ -2,7 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { ctxAssert, requireCtx, ValidationError } from '@/server/context';
+import { ctxAssert, NotFoundError, requireCtx, ValidationError } from '@/server/context';
+import { AuthorizationError } from '@/lib/security/permissions';
 import { checkRateLimit } from '@/server/rate-limit';
 import { scheduleMeeting, videoAvailability } from '@/server/calendar/schedule';
 import { importPlatformTranscript } from '@/server/meetings/platforms';
@@ -227,4 +228,75 @@ export async function importPlatformTranscriptAction(
     console.error('[meetings] platform transcript failed:', err);
     return { ok: false, message: 'Could not fetch the transcript.' };
   }
+}
+
+/* ── Who a recording was with ────────────────────────────────────────────── */
+
+const customerSchema = z.object({
+  meetingId: z.string().min(1),
+  companyName: z.string().trim().min(2, 'Give the company a name.').max(200),
+  companyDomain: z.string().trim().max(200).optional(),
+  people: z
+    .array(z.object({ name: z.string().trim().min(1).max(120), title: z.string().trim().max(140).optional(), email: z.string().trim().max(200).optional() }))
+    .max(5)
+    .default([]),
+  deal: z.object({ name: z.string().trim().min(2).max(200), value: z.number().min(0).max(1_000_000_000) }).nullable().default(null),
+});
+
+async function customerAction(meetingId: string, fn: () => Promise<string>): Promise<ActionState> {
+  try {
+    const message = await fn();
+    revalidatePath(`/meetings/${meetingId}`);
+    revalidatePath('/home');
+    return { ok: true, meetingId, message };
+  } catch (err) {
+    if (err instanceof ValidationError) return { ok: false, message: err.message };
+    if (err instanceof AuthorizationError) return { ok: false, message: err.message };
+    if (err instanceof NotFoundError) return { ok: false, message: 'That record no longer exists.' };
+    console.error('[meetings] customer action failed:', err);
+    return { ok: false, message: 'Something went wrong. The error has been logged.' };
+  }
+}
+
+/** Create the customer a recording was with (account, people, deal) and link it. */
+export async function createMeetingCustomerAction(input: z.input<typeof customerSchema>): Promise<ActionState> {
+  const parsed = customerSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'Check the details.' };
+  const ctx = await requireCtx();
+  const { createMeetingCustomer } = await import('@/server/meetings/customer');
+  const { meetingId, ...rest } = parsed.data;
+  return customerAction(meetingId, async () => {
+    const out = await createMeetingCustomer(ctx, meetingId, {
+      companyName: rest.companyName,
+      ...(rest.companyDomain ? { companyDomain: rest.companyDomain } : {}),
+      people: rest.people,
+      deal: rest.deal,
+    });
+    const extras = [
+      out.contactIds.length ? `${out.contactIds.length} contact${out.contactIds.length === 1 ? '' : 's'}` : null,
+      out.opportunityId ? 'a deal' : null,
+    ].filter(Boolean);
+    return `Created ${rest.companyName}${extras.length ? ` with ${extras.join(' and ')}` : ''}, and filed this conversation under it.`;
+  });
+}
+
+/** Link a recording to an existing account. */
+export async function linkMeetingCustomerAction(meetingId: string, accountId: string): Promise<ActionState> {
+  if (!meetingId || !accountId) return { ok: false, message: 'Pick a customer.' };
+  const ctx = await requireCtx();
+  const { linkMeetingCustomer } = await import('@/server/meetings/customer');
+  return customerAction(meetingId, async () => {
+    await linkMeetingCustomer(ctx, meetingId, accountId);
+    return 'Filed this conversation under that customer.';
+  });
+}
+
+export async function dismissMeetingCustomerAction(meetingId: string): Promise<ActionState> {
+  if (!meetingId) return { ok: false, message: 'Missing meeting.' };
+  const ctx = await requireCtx();
+  const { dismissMeetingCustomer } = await import('@/server/meetings/customer');
+  return customerAction(meetingId, async () => {
+    await dismissMeetingCustomer(ctx, meetingId);
+    return 'Marked as not a customer conversation.';
+  });
 }

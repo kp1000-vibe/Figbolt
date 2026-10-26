@@ -19,6 +19,8 @@ import { EvidenceQuote } from '@/components/ai/citation';
 import { TranscriptView } from './transcript-view';
 import { MeetingActions } from './meeting-actions';
 import { CapturePanel } from './capture-panel';
+import { CustomerPanel } from './customer-panel';
+import { accountChoices } from '@/server/meetings/customer';
 import { pendingActionsForMeeting } from '@/server/meetings/propose';
 import { transcriptionAvailable } from '@/server/meetings/transcribe';
 import { detectPlatform, PLATFORM_LABEL } from '@/lib/meetings/platform';
@@ -58,6 +60,11 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
   const durationMinutes = meeting.endsAt
     ? Math.round((meeting.endsAt.getTime() - meeting.startsAt.getTime()) / 60_000)
     : null;
+
+  // Recordings without a guest list need a person to say who they were with.
+  const customerSuggestion = intel?.customer ?? null;
+  const needsCustomer = !account ? transcript !== null && transcript !== undefined : customerSuggestion?.status === 'linked_auto';
+  const choices = needsCustomer ? await accountChoices(ctx) : [];
 
   const customers = detail.participants.filter((p) => p.contactId);
   const internal = detail.participants.filter((p) => p.userId);
@@ -122,6 +129,15 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
         />
       </div>
 
+      {needsCustomer && (
+        <CustomerPanel
+          meetingId={meeting.id}
+          suggestion={customerSuggestion}
+          account={account ? { id: account.id, name: account.name ?? "this customer" } : null}
+          choices={choices}
+        />
+      )}
+
       {/* ── Recording placeholder ─────────────────────────────────────── */}
       <Card className="mt-5">
         <CardBody className="flex flex-wrap items-center gap-4 pt-4">
@@ -130,12 +146,18 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-text">
-              {meeting.recordingUrl ? 'Recording available' : 'No recording attached'}
+              {meeting.provider === 'pocket'
+                ? 'Recorded on Pocket'
+                : meeting.recordingUrl
+                  ? 'Recording available'
+                  : 'No recording attached'}
             </p>
             <p className="mt-0.5 text-2xs text-text-muted text-pretty">
-              {meeting.recordingUrl
-                ? 'Playback is handled by the meeting provider.'
-                : 'Intelligence below is derived from the transcript. Zoom, Google Meet and Teams transcripts are fetched automatically once the call has been transcribed.'}
+              {meeting.provider === 'pocket'
+                ? 'The audio stays in your Pocket app. Everything below was read from its transcript.'
+                : meeting.recordingUrl
+                  ? 'Playback is handled by the meeting provider.'
+                  : 'Intelligence below is derived from the transcript. Zoom, Google Meet and Teams transcripts are fetched automatically once the call has been transcribed.'}
             </p>
           </div>
           {meeting.meetingUrl && (

@@ -189,6 +189,28 @@ export type MeetingIntelligence = {
   sources: SourceRef[];
   confidence: number;
   generatedAt: string;
+  /** Who the conversation was with, when no attendee email said so. */
+  customer?: CustomerSuggestion;
+};
+
+/**
+ * The customer a recording seems to be with, read from what was said. Set for
+ * recordings that arrive without attendees (pocket recorders, uploads) and
+ * kept until a person confirms, changes or dismisses it.
+ */
+export type CustomerSuggestion = {
+  companyName: string | null;
+  companyDomain: string | null;
+  people: { name: string; title: string | null; email: string | null }[];
+  dealName: string | null;
+  dealValue: number | null;
+  /** An existing account this matches, and how sure the match is. */
+  matchedAccountId: string | null;
+  matchedAccountName: string | null;
+  matchedBy: 'email' | 'domain' | 'name' | 'contact_name' | null;
+  status: 'suggested' | 'linked_auto' | 'linked' | 'dismissed';
+  confidence: number;
+  generatedAt: string;
 };
 
 export const meetingParticipants = pgTable(

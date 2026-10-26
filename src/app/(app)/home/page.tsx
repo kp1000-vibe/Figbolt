@@ -5,6 +5,7 @@ import { getPipelineSummary, listOpportunities } from '@/server/crm/opportunitie
 import { listInsights } from '@/server/intelligence/insights';
 import { listInbox } from '@/server/inbox';
 import { listRuns } from '@/server/agents/runtime';
+import { meetingsNeedingCustomer } from '@/server/meetings/customer';
 import { PageShell } from '@/components/layout/app-shell';
 import {
   Badge,
@@ -39,13 +40,14 @@ export const metadata = { title: 'Home' };
 export default async function HomePage() {
   const ctx = await requireCtx();
 
-  const [briefing, pipeline, insights, inbox, runs, atRisk] = await Promise.all([
+  const [briefing, pipeline, insights, inbox, runs, atRisk, unfiled] = await Promise.all([
     buildBriefing(ctx, ctx.session.user.name),
     getPipelineSummary(ctx),
     listInsights(ctx, 4),
     listInbox(ctx, { limit: 6 }),
     listRuns(ctx, { limit: 5 }),
     listOpportunities(ctx, { status: 'open', flag: 'at_risk', sort: 'value', limit: 5 }),
+    meetingsNeedingCustomer(ctx, 5),
   ]);
 
   return (
@@ -195,6 +197,32 @@ export default async function HomePage() {
 
         {/* ── Right rail ────────────────────────────────────────────── */}
         <div className="min-w-0 space-y-6">
+          {/* Recordings that arrived without saying who they were with. */}
+          {unfiled.length > 0 && (
+            <Card className="border-accent-border">
+              <CardHeader>
+                <CardTitle>Conversations to file</CardTitle>
+                <Badge tone="accent">{unfiled.length}</Badge>
+              </CardHeader>
+              <CardBody className="pt-0">
+                <p className="mb-2.5 text-2xs text-text-muted text-pretty">
+                  Recorded conversations waiting for you to confirm the customer. One tap files the notes, follow-ups and deal.
+                </p>
+                <ul className="space-y-2">
+                  {unfiled.map((m) => (
+                    <li key={m.id}>
+                      <Link href={`/meetings/${m.id}`} className="group flex items-baseline gap-2">
+                        <span className="min-w-0 flex-1 truncate text-xs text-text group-hover:text-accent-text">{m.title}</span>
+                        <span className="shrink-0 text-2xs text-text-subtle">{relativeTime(m.startsAt)}</span>
+                      </Link>
+                      {m.companyName && <p className="mt-0.5 text-2xs text-text-subtle">Sounds like {m.companyName}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </CardBody>
+            </Card>
+          )}
+
           <Card>
             <CardHeader>
               <CardTitle>Today&rsquo;s meetings</CardTitle>

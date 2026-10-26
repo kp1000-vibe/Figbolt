@@ -1,18 +1,22 @@
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   accounts,
+  activities,
   commitments,
   contacts,
+  crmEvents,
   emails,
   embeddings,
   meetings,
   meetingParticipants,
+  memoryFacts,
   notes,
   objections,
   opportunities,
   productSignals,
   productSignalThemes,
   relationships,
+  tasks,
   transcripts,
   type MeetingIntelligence,
   type SourceRef,
@@ -426,33 +430,7 @@ export async function ingestMeeting(ctx: Ctx, meetingId: string): Promise<Meetin
     opportunityId: meeting.opportunityId,
   });
 
-  // Each transcript segment becomes its own evidence item so extracted rows can
-  // cite an exact line rather than "somewhere in this meeting".
-  const evidence: EvidenceItem[] = transcript
-    ? transcript.segments.map((seg) => ({
-        ref: {
-          type: 'transcript' as const,
-          id: transcript.id,
-          label: `${meeting.title} — ${seg.speaker}`,
-          occurredAt: meeting.startsAt.toISOString(),
-          snippet: seg.text.slice(0, 160),
-        },
-        content: seg.text,
-        trust: 'untrusted' as const,
-        metadata: { speaker: seg.speaker, isCustomer: seg.isCustomer, segmentIndex: seg.index },
-      }))
-    : [
-        {
-          ref: {
-            type: 'meeting' as const,
-            id: meeting.id,
-            label: meeting.title,
-            occurredAt: meeting.startsAt.toISOString(),
-          },
-          content: meeting.description ?? meeting.title,
-          trust: 'untrusted' as const,
-        },
-      ];
+  const evidence = meetingEvidence(meeting, transcript);
 
   const knownCompetitors = await workspaceCompetitors(ctx);
   const model = getLanguageModel();
@@ -512,6 +490,8 @@ export async function ingestMeeting(ctx: Ctx, meetingId: string): Promise<Meetin
     sources,
     confidence: result.confidence,
     generatedAt: new Date().toISOString(),
+    // Re-processing a meeting must not forget who it was with.
+    ...(meeting.intelligence?.customer ? { customer: meeting.intelligence.customer } : {}),
   };
 
   const sentiment = transcript ? scoreSentiment(transcript.fullText) : 0;
@@ -604,6 +584,198 @@ export async function ingestMeeting(ctx: Ctx, meetingId: string): Promise<Meetin
   return intelligence;
 }
 
+/** Each transcript segment is its own evidence item, so extracted rows cite an exact line. */
+function meetingEvidence(
+  meeting: typeof meetings.$inferSelect,
+  transcript: typeof transcripts.$inferSelect | undefined,
+): EvidenceItem[] {
+  return transcript
+    ? transcript.segments.map((seg) => ({
+        ref: {
+          type: 'transcript' as const,
+          id: transcript.id,
+          label: `${meeting.title} — ${seg.speaker}`,
+          occurredAt: meeting.startsAt.toISOString(),
+          snippet: seg.text.slice(0, 160),
+        },
+        content: seg.text,
+        trust: 'untrusted' as const,
+        metadata: { speaker: seg.speaker, isCustomer: seg.isCustomer, segmentIndex: seg.index },
+      }))
+    : [
+        {
+          ref: {
+            type: 'meeting' as const,
+            id: meeting.id,
+            label: meeting.title,
+            occurredAt: meeting.startsAt.toISOString(),
+          },
+          content: meeting.description ?? meeting.title,
+          trust: 'untrusted' as const,
+        },
+      ];
+}
+
+/**
+ * Attach an already-processed meeting to its customer.
+ *
+ * A pocket recording is processed before anyone knows who it was with, so its
+ * notes, promises and concerns are stored without an account. Linking it moves
+ * those same rows onto the account rather than extracting them again (the
+ * model would word them differently and they would be counted twice), then
+ * does the parts that need an account to exist: facts, the timeline entry and
+ * "last spoke" dates.
+ */
+export async function attachMeetingToAccount(
+  ctx: Ctx,
+  meetingId: string,
+  target: { accountId: string; opportunityId?: string | null },
+): Promise<void> {
+  const [meeting] = await ctx.db
+    .select()
+    .from(meetings)
+    .where(and(scope(ctx, meetings), eq(meetings.id, meetingId)))
+    .limit(1);
+  if (!meeting) return;
+
+  const [account] = await ctx.db
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(and(scope(ctx, accounts), eq(accounts.id, target.accountId)))
+    .limit(1);
+  if (!account) return;
+
+  const opportunityId = target.opportunityId ?? null;
+  const [transcript] = await ctx.db
+    .select()
+    .from(transcripts)
+    .where(and(scope(ctx, transcripts), eq(transcripts.meetingId, meetingId)))
+    .limit(1);
+  const sourceIds = [meeting.id, ...(transcript ? [transcript.id] : [])];
+
+  await ctx.db
+    .update(meetings)
+    .set({ accountId: account.id, opportunityId: opportunityId ?? meeting.opportunityId })
+    .where(and(scope(ctx, meetings), eq(meetings.id, meetingId)));
+
+  const moved = { accountId: account.id, ...(opportunityId ? { opportunityId } : {}) };
+  await ctx.db
+    .update(commitments)
+    .set(moved)
+    .where(scoped(ctx, commitments, inArray(commitments.sourceId, sourceIds), isNull(commitments.accountId)));
+  await ctx.db
+    .update(objections)
+    .set(moved)
+    .where(scoped(ctx, objections, inArray(objections.sourceId, sourceIds), isNull(objections.accountId)));
+  await ctx.db
+    .update(productSignals)
+    .set(moved)
+    .where(scoped(ctx, productSignals, inArray(productSignals.sourceId, sourceIds), isNull(productSignals.accountId)));
+  await ctx.db
+    .update(tasks)
+    .set(moved)
+    .where(scoped(ctx, tasks, inArray(tasks.sourceId, sourceIds), isNull(tasks.accountId)));
+  await ctx.db
+    .update(activities)
+    .set({ ...moved, subjectType: 'account', subjectId: account.id })
+    .where(scoped(ctx, activities, inArray(activities.sourceId, sourceIds), isNull(activities.accountId)));
+  await ctx.db
+    .update(embeddings)
+    .set(moved)
+    .where(scoped(ctx, embeddings, inArray(embeddings.ownerId, sourceIds), isNull(embeddings.accountId)));
+
+  const summary = meeting.intelligence?.summary;
+  if (summary) {
+    await addTimelineEvent(ctx, {
+      type: 'meeting_happened',
+      subjectType: 'account',
+      subjectId: account.id,
+      accountId: account.id,
+      opportunityId,
+      title: meeting.title,
+      body: summary,
+      metadata: { sentiment: meeting.intelligence?.sentimentLabel ?? 'neutral' },
+      occurredAt: meeting.startsAt,
+      sourceType: 'meeting',
+      sourceId: meeting.id,
+    });
+  }
+
+  // Facts were skipped while there was no account to hang them on.
+  const evidence = meetingEvidence(meeting, transcript);
+  const facts = await getLanguageModel()
+    .completeStructured<{ facts: { key: string; label: string; valueText?: string; valueNumber?: number; unit?: string; quote: string; confidence: number }[] }>({
+      system: EXTRACTION_SYSTEM,
+      instruction: 'Extract concrete facts: budget, seats, timeline, decision process.',
+      schema: factSchema,
+      task: 'extract_facts',
+      evidence,
+      workspaceContext: '',
+    })
+    .catch(emptyResult({ facts: [] }));
+  await persistFacts(ctx, facts.value.facts ?? [], {
+    evidence,
+    sourceType: transcript ? 'transcript' : 'meeting',
+    sourceId: transcript?.id ?? meeting.id,
+    accountId: account.id,
+    opportunityId,
+    contactId: null,
+    occurredAt: meeting.startsAt,
+    meetingId: meeting.id,
+  });
+
+  await touchLastInteraction(ctx, { accountId: account.id, opportunityId, contactIds: [] }, meeting.startsAt);
+}
+
+/**
+ * The reverse of `attachMeetingToAccount`: the recording was linked to the
+ * wrong customer. Its rows go back to unlinked, and what only existed because
+ * of the link (timeline entry, facts) is removed or retracted.
+ */
+export async function detachMeetingFromAccount(ctx: Ctx, meetingId: string): Promise<void> {
+  const [meeting] = await ctx.db
+    .select({ id: meetings.id, accountId: meetings.accountId })
+    .from(meetings)
+    .where(and(scope(ctx, meetings), eq(meetings.id, meetingId)))
+    .limit(1);
+  if (!meeting?.accountId) return;
+  const from = meeting.accountId;
+
+  const [transcript] = await ctx.db
+    .select({ id: transcripts.id })
+    .from(transcripts)
+    .where(and(scope(ctx, transcripts), eq(transcripts.meetingId, meetingId)))
+    .limit(1);
+  const sourceIds = [meeting.id, ...(transcript ? [transcript.id] : [])];
+  const cleared = { accountId: null, opportunityId: null };
+
+  await ctx.db.update(meetings).set(cleared).where(and(scope(ctx, meetings), eq(meetings.id, meetingId)));
+  await ctx.db.update(commitments).set(cleared)
+    .where(scoped(ctx, commitments, inArray(commitments.sourceId, sourceIds), eq(commitments.accountId, from)));
+  await ctx.db.update(objections).set(cleared)
+    .where(scoped(ctx, objections, inArray(objections.sourceId, sourceIds), eq(objections.accountId, from)));
+  await ctx.db.update(productSignals).set(cleared)
+    .where(scoped(ctx, productSignals, inArray(productSignals.sourceId, sourceIds), eq(productSignals.accountId, from)));
+  await ctx.db.update(tasks).set(cleared)
+    .where(scoped(ctx, tasks, inArray(tasks.sourceId, sourceIds), eq(tasks.accountId, from)));
+  await ctx.db.update(activities).set({ ...cleared, subjectId: meeting.id })
+    .where(scoped(ctx, activities, inArray(activities.sourceId, sourceIds), eq(activities.accountId, from)));
+  await ctx.db.update(embeddings).set(cleared)
+    .where(scoped(ctx, embeddings, inArray(embeddings.ownerId, sourceIds), eq(embeddings.accountId, from)));
+  await ctx.db.delete(crmEvents)
+    .where(scoped(ctx, crmEvents, inArray(crmEvents.sourceId, sourceIds), eq(crmEvents.accountId, from)));
+  await ctx.db.update(memoryFacts).set({ status: 'retracted', validUntil: new Date(), updatedById: ctx.userId })
+    .where(scoped(ctx, memoryFacts, inArray(memoryFacts.sourceId, sourceIds), eq(memoryFacts.accountId, from)));
+
+  await record(ctx, {
+    action: 'meeting.customer_unlinked',
+    resourceType: 'meeting',
+    resourceId: meetingId,
+    riskLevel: 'low',
+    metadata: { accountId: from },
+  });
+}
+
 /* ── Shared extraction ────────────────────────────────────────────────────── */
 
 type ExtractionTarget = {
@@ -692,7 +864,9 @@ async function persistCommitments(
           ctx,
           commitments,
           eq(commitments.direction, row.direction),
-          target.accountId ? eq(commitments.accountId, target.accountId) : undefined,
+          // Without an account, compare only within this source: a similar
+          // promise made to some other customer is not a duplicate.
+          target.accountId ? eq(commitments.accountId, target.accountId) : eq(commitments.sourceId, target.sourceId),
           inArray(commitments.status, ['open', 'overdue', 'unconfirmed']),
         ),
       )
@@ -773,7 +947,7 @@ async function persistObjections(
           ctx,
           objections,
           eq(objections.category, row.category as never),
-          target.accountId ? eq(objections.accountId, target.accountId) : undefined,
+          target.accountId ? eq(objections.accountId, target.accountId) : eq(objections.sourceId, target.sourceId),
           inArray(objections.status, ['open', 'addressed']),
         ),
       )

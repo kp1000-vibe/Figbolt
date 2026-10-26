@@ -21,6 +21,7 @@ import {
   type Utterance,
 } from '../local/extract';
 import { splitSentences, tokenize, truncateWords } from '../local/nlp';
+import { guessCustomer } from '../local/customer';
 import { coerceStructured } from './structured';
 
 /**
@@ -197,6 +198,9 @@ function runTask(task: TaskKind, request: StructuredRequest<unknown>): Record<st
 
     case 'summarize_meeting':
       return summarizeMeeting(request, utterances, evidence);
+
+    case 'identify_customer':
+      return guessCustomer(utterances);
 
     case 'summarize_account':
     case 'summarize_contact':

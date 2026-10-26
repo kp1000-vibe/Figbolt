@@ -113,6 +113,7 @@ export const TASK_KINDS = [
   'summarize_opportunity',
   'summarize_contact',
   'summarize_meeting',
+  'identify_customer',
   'extract_facts',
   'extract_commitments',
   'extract_objections',

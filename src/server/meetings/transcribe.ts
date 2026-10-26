@@ -356,7 +356,7 @@ export async function attributeSpeakers(
 
   // Users are global; membership is what makes someone "one of ours" here.
   const workspaceUsers = await ctx.db
-    .select({ email: users.email })
+    .select({ email: users.email, name: users.name })
     .from(workspaceMembers)
     .innerJoin(users, eq(users.id, workspaceMembers.userId))
     .where(eq(workspaceMembers.workspaceId, ctx.workspaceId));
@@ -370,10 +370,15 @@ export async function attributeSpeakers(
       .map((e) => e!.toLowerCase()),
   );
 
+  // A recorder with no guest list (Pocket, Plaud) labels speakers by name
+  // only, so a teammate is recognised by their name in this workspace too.
   const internalNames = new Set(
-    participants
-      .filter((p) => p.userId && p.name)
-      .map((p) => p.name!.toLowerCase().trim()),
+    [
+      ...participants.filter((p) => p.userId && p.name).map((p) => p.name!),
+      ...workspaceUsers.map((u) => u.name),
+    ]
+      .filter(Boolean)
+      .map((n) => n.toLowerCase().trim()),
   );
 
   return utterances.map((u, index) => {
