@@ -113,7 +113,7 @@ export async function listIntegrations(ctx: Ctx): Promise<IntegrationRow[]> {
 export async function connectIntegration(
   ctx: Ctx,
   provider: IntegrationProvider,
-  tokens?: { accessToken: string; refreshToken?: string; expiresAt?: Date; accountLabel?: string },
+  tokens?: { accessToken: string; refreshToken?: string; expiresAt?: Date; accountLabel?: string; webhookSecret?: string },
 ): Promise<void> {
   ctxAssert(ctx, 'integration:manage');
 
@@ -132,6 +132,7 @@ export async function connectIntegration(
         JSON.stringify({
           accessToken: tokens.accessToken,
           refreshToken: tokens.refreshToken ?? null,
+          ...(tokens.webhookSecret ? { webhookSecret: tokens.webhookSecret } : {}),
         }),
       )
     : null;
@@ -158,6 +159,8 @@ export async function connectIntegration(
         accountLabel: tokens?.accountLabel ?? (live ? null : 'Demo data'),
         encryptedTokens,
         tokenExpiresAt: tokens?.expiresAt ?? null,
+        // New credentials may be a different account: start its sync afresh.
+        syncCursor: null,
         lastError: null,
         updatedAt: new Date(),
       },
@@ -215,13 +218,36 @@ export async function getDecryptedTokens(
     .limit(1);
 
   if (!row?.encryptedTokens) return null;
+  return readTokens(row.encryptedTokens, provider);
+}
+
+/**
+ * Webhook signing secrets stored for a provider anywhere in this workspace.
+ * A device webhook is authenticated by workspace API key, then must carry a
+ * signature from one of these (each teammate's Pocket has its own secret).
+ */
+export async function webhookSecrets(ctx: Ctx, provider: IntegrationProvider): Promise<string[]> {
+  const rows = await ctx.db
+    .select({ encryptedTokens: integrations.encryptedTokens })
+    .from(integrations)
+    .where(scoped(ctx, integrations, eq(integrations.provider, provider)));
+  return rows
+    .map((r) => (r.encryptedTokens ? readTokens(r.encryptedTokens, provider)?.webhookSecret : null))
+    .filter((v): v is string => typeof v === 'string' && v.length > 0);
+}
+
+export type StoredTokens = {
+  accessToken: string;
+  refreshToken: string | null;
+  /** A webhook signing secret the provider issued, for providers that sign. */
+  webhookSecret?: string | null;
+};
+
+function readTokens(encrypted: string, label = 'integration'): StoredTokens | null {
   try {
-    return JSON.parse(decryptSecret(row.encryptedTokens)) as {
-      accessToken: string;
-      refreshToken: string | null;
-    };
+    return JSON.parse(decryptSecret(encrypted)) as StoredTokens;
   } catch (err) {
-    console.error(`[integrations] failed to decrypt ${provider} tokens:`, err);
+    console.error(`[integrations] failed to decrypt ${label} tokens:`, err);
     return null;
   }
 }
@@ -263,13 +289,15 @@ export async function runSync(
   ctx: Ctx,
   provider: IntegrationProvider,
   kind: 'initial' | 'incremental' = 'incremental',
-): Promise<{ status: string; detail: string }> {
+): Promise<{ status: string; detail: string; created: number }> {
   ctxAssert(ctx, 'integration:manage');
 
   const [integration] = await ctx.db
     .select()
     .from(integrations)
     .where(scoped(ctx, integrations, eq(integrations.provider, provider)))
+    // Per-person connections (a mailbox, a Pocket): sync your own first.
+    .orderBy(sql`case when ${integrations.userId} = ${ctx.userId} then 0 else 1 end`, desc(integrations.updatedAt))
     .limit(1);
 
   if (!integration) throw new NotFoundError('Integration', provider);
@@ -305,7 +333,18 @@ export async function runSync(
     } else {
       const { resolveConnector, hasConnector } = await import('./connectors');
 
-      if (provider === 'zoom' || provider === 'google_meet' || provider === 'ms_teams') {
+      if (provider === 'pocket') {
+        const key = integration.encryptedTokens ? readTokens(integration.encryptedTokens)?.accessToken : null;
+        if (!key) {
+          throw new ValidationError('Pocket is connected without an API key. Disconnect and connect again with your Pocket API key.');
+        }
+        const { syncPocketRecordings } = await import('../meetings/devices/pocket-sync');
+        const r = await syncPocketRecordings(ctx, key, integration.syncCursor);
+        processed = r.processed;
+        created = r.created;
+        cursor = r.cursor;
+        detail = r.detail;
+      } else if (provider === 'zoom' || provider === 'google_meet' || provider === 'ms_teams') {
         // Nothing to page through: transcripts are fetched per meeting, by the
         // meeting's own link, for calls from the last week that lack one.
         const { importRecentPlatformTranscripts } = await import('../meetings/platforms');
@@ -381,7 +420,7 @@ export async function runSync(
       metadata: { kind, mode: integration.mode, processed, created },
     });
 
-    return { status: 'succeeded', detail };
+    return { status: 'succeeded', detail, created };
   } catch (err) {
     const message = (err as Error).message.slice(0, 500);
 

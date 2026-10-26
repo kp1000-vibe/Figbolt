@@ -9,6 +9,7 @@ import {
   syncIntegrationAction,
 } from './actions';
 import { ArrowUpRight, Refresh } from '@/components/layout/icons';
+import { PocketConnectModal } from './pocket-connect';
 
 export function IntegrationCardActions({
   provider,
@@ -22,9 +23,15 @@ export function IntegrationCardActions({
   docsUrl: string;
 }) {
   const [pending, setPending] = React.useState<string | null>(null);
+  const [pocketOpen, setPocketOpen] = React.useState(false);
   const { toast } = useToast();
 
   const run = async (kind: 'connect' | 'disconnect' | 'sync') => {
+    // Pocket connects with the person's own API key, not a consent screen.
+    if (kind === 'connect' && provider === 'pocket') {
+      setPocketOpen(true);
+      return;
+    }
     setPending(kind);
     const result =
       kind === 'connect'
@@ -54,6 +61,7 @@ export function IntegrationCardActions({
 
   return (
     <div className="flex items-center gap-1">
+      {provider === 'pocket' && <PocketConnectModal open={pocketOpen} onClose={() => setPocketOpen(false)} />}
       <a
         href={docsUrl}
         target="_blank"

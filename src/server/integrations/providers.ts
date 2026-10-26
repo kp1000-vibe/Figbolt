@@ -789,12 +789,12 @@ export const PROVIDERS: ProviderSpec[] = [
     vendor: 'Pocket',
     kind: 'notetaker',
     description:
-      'MagSafe AI recorder for in-person conversations and calls. Its signed transcription.completed webhook sends each recording to Figbolt as a meeting with a transcript.',
+      'MagSafe AI recorder for in-person conversations and calls. Connect with your Pocket API key: the last 30 days import straight away, new recordings every day, or instantly with the optional webhook.',
     capabilities: [
-      'In-person and call transcripts with speaker names',
+      'Imports your recordings with speaker names, past and new',
+      'Works out which customer each conversation was with',
+      'Fills in notes, follow-ups, objections and deals for you to approve',
       'Signed webhook deliveries, checked for freshness',
-      'Commitment and objection extraction',
-      'Proposed CRM actions for human approval',
     ],
     scopes: [],
     // Posts with a workspace API key; live once the public webhook address is set.

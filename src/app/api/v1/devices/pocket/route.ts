@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { env } from '@/lib/env';
 import { authenticateDevice } from '@/server/api/device-auth';
 import { checkRateLimit } from '@/server/rate-limit';
+import { webhookSecrets } from '@/server/integrations/manage';
 import { ValidationError } from '@/server/context';
 import { intakeTranscript, notetakerPayloadSchema } from '@/server/meetings/intake';
 import { pocketToNotetaker, verifyPocketSignature, type PocketEvent } from '@/server/meetings/devices/pocket';
@@ -12,27 +13,30 @@ import { pocketToNotetaker, verifyPocketSignature, type PocketEvent } from '@/se
  *
  *   https://figbolt.com/api/v1/devices/pocket?key=<API key>
  *
- * With POCKET_WEBHOOK_SECRET set, each delivery must also carry a valid
+ * When the webhook's signing secret was saved on connect (or the global
+ * POCKET_WEBHOOK_SECRET is set), each delivery must also carry a valid
  * X-HeyPocket-Signature no more than five minutes old.
  */
 export async function POST(request: Request) {
   const raw = await request.text();
-
-  if (env.POCKET_WEBHOOK_SECRET) {
-    const ok = verifyPocketSignature(
-      env.POCKET_WEBHOOK_SECRET,
-      raw,
-      request.headers.get('x-heypocket-timestamp'),
-      request.headers.get('x-heypocket-signature'),
-    );
-    if (!ok) return NextResponse.json({ error: 'Invalid or stale signature.' }, { status: 401 });
-  }
 
   const auth = await authenticateDevice(request);
   if ('failure' in auth) {
     return NextResponse.json({ error: auth.failure.error }, { status: auth.failure.status });
   }
   const { ctx } = auth;
+
+  // Each Pocket webhook has its own signing secret, saved when the person
+  // connected Pocket. Once any is saved for this workspace (or the global
+  // POCKET_WEBHOOK_SECRET is set), unsigned or stale deliveries are refused.
+  const secrets = [...(await webhookSecrets(ctx, 'pocket')), ...(env.POCKET_WEBHOOK_SECRET ? [env.POCKET_WEBHOOK_SECRET] : [])];
+  if (secrets.length > 0) {
+    const timestamp = request.headers.get('x-heypocket-timestamp');
+    const signature = request.headers.get('x-heypocket-signature');
+    if (!secrets.some((secret) => verifyPocketSignature(secret, raw, timestamp, signature))) {
+      return NextResponse.json({ error: 'Invalid or stale signature.' }, { status: 401 });
+    }
+  }
 
   const limit = await checkRateLimit(`pocket:${ctx.workspaceId}`, 300, 3600);
   if (!limit.allowed) return NextResponse.json({ error: 'Too many recordings this hour.' }, { status: 429 });

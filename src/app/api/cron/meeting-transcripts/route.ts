@@ -4,11 +4,14 @@ import { integrations } from '@/db/schema';
 import { env } from '@/lib/env';
 import { safeEqual } from '@/lib/security/crypto';
 import { systemCtx } from '@/server/context';
+import { runSync } from '@/server/integrations/manage';
 import { importRecentPlatformTranscripts } from '@/server/meetings/platforms';
 
 /**
- * Scheduled: fetch Zoom, Google Meet and Teams transcripts for calls that
- * ended without one, in every workspace that has one of them connected.
+ * Scheduled: pull new Pocket recordings for every connected Pocket, then fetch
+ * Zoom, Google Meet and Teams transcripts for calls that ended without one.
+ * Pocket's webhook imports recordings as they finish; this catches anything a
+ * webhook missed, and is the only import for someone who never set one up.
  *
  * Vercel Cron calls this with `Authorization: Bearer $CRON_SECRET`. Without
  * the secret configured it refuses to run rather than run for anyone.
@@ -33,6 +36,29 @@ export async function GET(request: Request) {
       ),
     );
 
+  // Pocket: one sync per person's connection, acting as that person so the
+  // recordings are attributed to them.
+  const pockets = await db
+    .select({ workspaceId: integrations.workspaceId, userId: integrations.userId })
+    .from(integrations)
+    .where(
+      and(
+        inArray(integrations.provider, ['pocket']),
+        inArray(integrations.status, ['connected', 'error']),
+        isNotNull(integrations.encryptedTokens),
+      ),
+    );
+  let pocketCreated = 0;
+  for (const p of pockets) {
+    try {
+      const ctx = { ...(await systemCtx(p.workspaceId, 'Pocket sync')), userId: p.userId };
+      const r = await runSync(ctx, 'pocket');
+      pocketCreated += r.created;
+    } catch (err) {
+      console.error(`[cron] pocket sync failed for ${p.workspaceId}:`, (err as Error).message);
+    }
+  }
+
   let checked = 0;
   let imported = 0;
   for (const { workspaceId } of rows) {
@@ -45,5 +71,5 @@ export async function GET(request: Request) {
       console.error(`[cron] transcripts failed for ${workspaceId}:`, (err as Error).message);
     }
   }
-  return Response.json({ ok: true, workspaces: rows.length, checked, imported });
+  return Response.json({ ok: true, pocketConnections: pockets.length, pocketImported: pocketCreated, workspaces: rows.length, checked, imported });
 }
