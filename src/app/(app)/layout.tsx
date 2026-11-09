@@ -5,6 +5,8 @@ import { inboxCounts } from '@/server/inbox';
 import { listPendingApprovals } from '@/server/approvals';
 import { countOpenTasks } from '@/server/crm/tasks';
 import { AppShell } from '@/components/layout/app-shell';
+import { getBillingState } from '@/server/billing';
+import { can } from '@/lib/security/permissions';
 
 /**
  * The authenticated shell.
@@ -31,11 +33,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // sending someone into an empty CRM is worse than finishing setup.
   if (!session.workspace.onboardingCompletedAt) redirect('/onboarding');
 
-  const [counts, approvals, openTasks, workspaces] = await Promise.all([
+  const [counts, approvals, openTasks, workspaces, billing] = await Promise.all([
     inboxCounts(ctx),
     listPendingApprovals(ctx, 100),
     countOpenTasks(ctx, session.user.id),
     listUserWorkspaces(session.user.id),
+    getBillingState(ctx),
   ]);
 
   return (
@@ -57,6 +60,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         approvals: approvals.length,
         tasks: openTasks,
       }}
+      billing={billing}
+      canManageBilling={can(session.role, 'workspace:manage')}
     >
       {children}
     </AppShell>

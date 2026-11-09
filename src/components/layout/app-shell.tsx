@@ -1,7 +1,10 @@
 'use client';
 
 import * as React from 'react';
+import { usePathname } from 'next/navigation';
 import { ToastProvider } from '@/components/ui/feedback';
+import type { BillingState } from '@/lib/billing/plans';
+import { BillingBanner, Paywall } from './billing-gate';
 import { BoltLauncher } from './bolt-launcher';
 import { CommandBar } from './command-bar';
 import { Sidebar, type NavCounts, type SidebarUser, type SidebarWorkspace } from './sidebar';
@@ -19,15 +22,22 @@ export function AppShell({
   workspace,
   workspaces,
   counts,
+  billing,
+  canManageBilling,
   children,
 }: {
   user: SidebarUser;
   workspace: SidebarWorkspace;
   workspaces: SidebarWorkspace[];
   counts: NavCounts;
+  billing: BillingState;
+  canManageBilling: boolean;
   children: React.ReactNode;
 }) {
   const [commandOpen, setCommandOpen] = React.useState(false);
+  const pathname = usePathname();
+  // Settings stays open after the trial so an admin can subscribe.
+  const locked = billing.locked && !pathname.startsWith('/settings');
 
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -67,7 +77,10 @@ export function AppShell({
           onOpenCommandBar={() => setCommandOpen(true)}
         />
         {/* Room for the phone tab bar, which floats over the bottom of the page. */}
-        <main className="min-w-0 flex-1 max-lg:pb-[calc(4.5rem+env(safe-area-inset-bottom))]">{children}</main>
+        <main className="min-w-0 flex-1 max-lg:pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
+          <BillingBanner billing={billing} canManage={canManageBilling} />
+          {locked ? <Paywall canManage={canManageBilling} /> : children}
+        </main>
       </div>
       <BoltLauncher onOpen={() => setCommandOpen(true)} />
       <CommandBar open={commandOpen} onClose={() => setCommandOpen(false)} />

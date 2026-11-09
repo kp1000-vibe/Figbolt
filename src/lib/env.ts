@@ -49,6 +49,17 @@ const schema = z.object({
   SITE_ADMIN_EMAILS: optional,
   /** Vercel sends this as a Bearer token to scheduled jobs under /api/cron. */
   CRON_SECRET: optional,
+  /**
+   * Stripe billing. Server-only: none of these reach the browser. Billing is
+   * off (nobody is ever locked out) until the secret key and both Solo and
+   * Team monthly prices are set. Prices are created in the Stripe dashboard.
+   */
+  STRIPE_SECRET_KEY: optional,
+  STRIPE_WEBHOOK_SECRET: optional,
+  STRIPE_PRICE_SOLO_MONTHLY: optional,
+  STRIPE_PRICE_SOLO_YEARLY: optional,
+  STRIPE_PRICE_TEAM_MONTHLY: optional,
+  STRIPE_PRICE_TEAM_YEARLY: optional,
   BING_SITE_VERIFICATION: optional,
   /** api.typesafe.ai key. The SDK and docs both call it TYPESAFE_API_KEY. */
   TYPESAFE_API_KEY: optional,

@@ -6,3 +6,4 @@ export * from './memory';
 export * from './agents';
 export * from './platform';
 export * from './learning';
+export * from './billing';

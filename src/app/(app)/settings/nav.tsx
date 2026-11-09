@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 const SECTIONS: { href: string; label: string; permission?: Permission }[] = [
   { href: '/settings', label: 'Workspace' },
   { href: '/settings/team', label: 'Team', permission: 'member:manage' },
+  { href: '/settings/billing', label: 'Billing', permission: 'workspace:manage' },
   { href: '/settings/ai', label: 'AI & agents', permission: 'security:manage' },
   { href: '/settings/security', label: 'Security & audit', permission: 'audit:read' },
 ];
