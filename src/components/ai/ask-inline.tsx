@@ -70,7 +70,10 @@ export function AskInline({
           type="submit"
           variant="primary"
           size="sm"
-          className="absolute top-1/2 right-2 -translate-y-1/2"
+          // The primary button nudges down 1px when pressed, which replaces the
+          // -50% that centres this one: it jumped half its height mid-click and
+          // the click landed on the input. Keep it centred while pressed.
+          className="absolute top-1/2 right-2 -translate-y-1/2 active:-translate-y-1/2"
           disabled={pending || value.trim().length < 2}
         >
           {pending ? 'Asking…' : 'Ask'}

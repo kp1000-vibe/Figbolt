@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { integrations, syncJobs, users, type IntegrationProvider } from '@/db/schema';
 import { env } from '@/lib/env';
 import { decryptSecret, encryptSecret } from '@/lib/security/crypto';
@@ -70,7 +70,16 @@ export async function listIntegrations(ctx: Ctx): Promise<IntegrationRow[]> {
     .leftJoin(users, eq(users.id, integrations.userId))
     .where(scope(ctx, integrations));
 
-  const byProvider = new Map(rows.map((r) => [r.provider, r]));
+  // One row per provider: for a personal connection, yours and nobody
+  // else's (a teammate having connected Gmail does not make you connected);
+  // for a workspace-wide one, the connected row over a stale disconnected one.
+  const personal = new Set(PROVIDERS.filter((p) => p.perUser).map((p) => p.provider));
+  const byProvider = new Map<IntegrationProvider, (typeof rows)[number]>();
+  for (const r of rows) {
+    if (personal.has(r.provider) ? r.userId !== ctx.userId : r.userId !== null) continue;
+    const current = byProvider.get(r.provider);
+    if (!current || (current.status === 'disconnected' && r.status !== 'disconnected')) byProvider.set(r.provider, r);
+  }
 
   // The catalogue drives the list, not the database — a provider with no row
   // yet must still appear as available to connect.
@@ -101,6 +110,11 @@ export async function listIntegrations(ctx: Ctx): Promise<IntegrationRow[]> {
       auth: providerAuth(spec),
     };
   });
+}
+
+/** Rows belonging to this person, or the workspace-wide rows when there is none. */
+function ownerIs(userId: string | null) {
+  return userId ? eq(integrations.userId, userId) : isNull(integrations.userId);
 }
 
 /**
@@ -137,34 +151,43 @@ export async function connectIntegration(
       )
     : null;
 
-  await ctx.db
-    .insert(integrations)
-    .values({
+  // Find-then-write rather than ON CONFLICT: a workspace-wide connection has
+  // no user, and NULL never conflicts on the unique index, so an upsert would
+  // add a second row every time.
+  const owner = spec.perUser ? ctx.userId : null;
+  const existing = await ctx.db
+    .select({ id: integrations.id })
+    .from(integrations)
+    .where(scoped(ctx, integrations, eq(integrations.provider, provider), ownerIs(owner)))
+    .orderBy(desc(integrations.updatedAt));
+
+  const values = {
+    status: live ? ('connected' as const) : ('demo' as const),
+    mode: live ? ('live' as const) : ('demo' as const),
+    accountLabel: tokens?.accountLabel ?? (live ? null : 'Demo data'),
+    encryptedTokens,
+    tokenExpiresAt: tokens?.expiresAt ?? null,
+    lastError: null,
+  };
+
+  if (existing[0]) {
+    await ctx.db
+      .update(integrations)
+      // New credentials may be a different account: start its sync afresh.
+      .set({ ...values, syncCursor: null, updatedAt: new Date() })
+      .where(eq(integrations.id, existing[0].id));
+    // Rows left behind by the old upsert.
+    const extras = existing.slice(1).map((r) => r.id);
+    if (extras.length > 0) await ctx.db.delete(integrations).where(inArray(integrations.id, extras));
+  } else {
+    await ctx.db.insert(integrations).values({
       workspaceId: ctx.workspaceId,
       provider,
-      userId: spec.perUser ? ctx.userId : null,
-      status: live ? 'connected' : 'demo',
-      mode: live ? 'live' : 'demo',
-      accountLabel: tokens?.accountLabel ?? (live ? null : 'Demo data'),
+      userId: owner,
       scopes: spec.scopes,
-      encryptedTokens,
-      tokenExpiresAt: tokens?.expiresAt ?? null,
-      lastError: null,
-    })
-    .onConflictDoUpdate({
-      target: [integrations.workspaceId, integrations.provider, integrations.userId],
-      set: {
-        status: live ? 'connected' : 'demo',
-        mode: live ? 'live' : 'demo',
-        accountLabel: tokens?.accountLabel ?? (live ? null : 'Demo data'),
-        encryptedTokens,
-        tokenExpiresAt: tokens?.expiresAt ?? null,
-        // New credentials may be a different account: start its sync afresh.
-        syncCursor: null,
-        lastError: null,
-        updatedAt: new Date(),
-      },
+      ...values,
     });
+  }
 
   await record(ctx, {
     action: 'integration.connected',
@@ -192,7 +215,16 @@ export async function disconnectIntegration(
       syncCursor: null,
       accountLabel: null,
     })
-    .where(scoped(ctx, integrations, eq(integrations.provider, provider)));
+    // A personal connection (a mailbox, a Pocket, a Zoom login) is
+    // disconnected by its owner only; a teammate's stays connected.
+    .where(
+      scoped(
+        ctx,
+        integrations,
+        eq(integrations.provider, provider),
+        ownerIs(findProvider(provider)?.perUser ? ctx.userId : null),
+      ),
+    );
 
   await record(ctx, {
     action: 'integration.disconnected',
@@ -295,9 +327,16 @@ export async function runSync(
   const [integration] = await ctx.db
     .select()
     .from(integrations)
-    .where(scoped(ctx, integrations, eq(integrations.provider, provider)))
-    // Per-person connections (a mailbox, a Pocket): sync your own first.
-    .orderBy(sql`case when ${integrations.userId} = ${ctx.userId} then 0 else 1 end`, desc(integrations.updatedAt))
+    .where(
+      scoped(
+        ctx,
+        integrations,
+        eq(integrations.provider, provider),
+        // A personal connection (a mailbox, a Pocket) is synced by its owner.
+        ownerIs(findProvider(provider)?.perUser ? ctx.userId : null),
+      ),
+    )
+    .orderBy(sql`case when ${integrations.status} = 'disconnected' then 1 else 0 end`, desc(integrations.updatedAt))
     .limit(1);
 
   if (!integration) throw new NotFoundError('Integration', provider);

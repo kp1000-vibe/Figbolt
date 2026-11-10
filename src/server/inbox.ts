@@ -489,6 +489,8 @@ export async function inboxCounts(ctx: Ctx): Promise<Record<string, number>> {
         ctx,
         notifications,
         isNull(notifications.resolvedAt),
+        // Snoozed items are hidden from the list, so they are not counted either.
+        or(isNull(notifications.snoozedUntil), lte(notifications.snoozedUntil, new Date())),
         ctx.userId ? or(isNull(notifications.userId), eq(notifications.userId, ctx.userId)) : undefined,
       ),
     )
