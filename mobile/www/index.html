@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Figbolt</title>
+    <style>
+      html, body { height: 100%; margin: 0; background: #0b1030; color: #fff; font-family: system-ui, sans-serif; }
+      main { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; }
+      p { margin: 0; opacity: 0.8; font-size: 15px; line-height: 1.5; }
+      button { margin-top: 8px; padding: 12px 22px; border-radius: 999px; border: 1px solid rgba(255,255,255,.4); background: rgba(255,255,255,.15); color: #fff; font-size: 15px; }
+    </style>
+  </head>
+  <body>
+    <!-- Shown only if the app cannot reach figbolt.com: the shell loads the live site. -->
+    <main>
+      <h1>Figbolt</h1>
+      <p>Can't reach Figbolt right now.<br />Check your connection and try again.</p>
+      <button onclick="location.href = 'https://figbolt.com/home'">Try again</button>
+    </main>
+  </body>
+</html>
