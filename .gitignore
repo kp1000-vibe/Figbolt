@@ -19,3 +19,6 @@ coverage/
 docs/screenshots/*.png
 docs/shots/*.png
 docs/mobile/screens/*.png
+
+# QA harness output (screenshots, findings)
+.qa/

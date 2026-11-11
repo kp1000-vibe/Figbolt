@@ -23,6 +23,10 @@
     "setup": "npm run db:migrate && npm run db:seed",
     "cli": "tsx src/cli/index.ts",
     "test": "vitest run",
+    "qa": "node scripts/qa/run.mjs",
+    "qa:pages": "node scripts/qa/pages.mjs",
+    "qa:flows": "node scripts/qa/flows.mjs",
+    "qa:api": "node scripts/qa/api.mjs",
     "test:watch": "vitest"
   },
   "dependencies": {

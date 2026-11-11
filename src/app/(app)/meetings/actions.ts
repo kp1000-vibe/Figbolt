@@ -263,6 +263,9 @@ export async function createMeetingCustomerAction(input: z.input<typeof customer
   const parsed = customerSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'Check the details.' };
   const ctx = await requireCtx();
+  // Each call can create an account, five contacts and a deal.
+  const limit = await checkRateLimit(`meeting-customer:${ctx.workspaceId}`, 60, 3600);
+  if (!limit.allowed) return { ok: false, message: 'Too many new customers this hour. Try again later.' };
   const { createMeetingCustomer } = await import('@/server/meetings/customer');
   const { meetingId, ...rest } = parsed.data;
   return customerAction(meetingId, async () => {

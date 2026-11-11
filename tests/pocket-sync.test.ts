@@ -183,3 +183,45 @@ describe('webhook signing secrets', () => {
     expect(await webhookSecrets(h.otherCtx, 'pocket')).toEqual(['whsec_two']);
   });
 });
+
+describe('very long recordings', () => {
+  it('fit the intake limits instead of being rejected', async () => {
+    const { pocketToNotetaker } = await import('@/server/meetings/devices/pocket');
+    const { notetakerPayloadSchema } = await import('@/server/meetings/intake');
+    // An all-day recording: 30,000 short captions, timestamps past 24 hours.
+    const transcript = Array.from({ length: 30_000 }, (_, i) => ({
+      speaker: `SPEAKER_0${Math.floor(i / 3) % 2}`,
+      text: `Caption number ${i} of a very long day.`,
+      start: i * 4,
+    }));
+    const mapped = pocketToNotetaker({
+      event: 'transcription.completed',
+      recording: { id: 'long', title: 'All day', duration: 30_000 * 4, recordingAt: '2026-10-19T09:00:00Z' },
+      transcript,
+    })!;
+
+    expect(mapped.segments!.length).toBeLessThanOrEqual(5_000);
+    expect(mapped.durationSeconds).toBe(86_400);
+    expect(Math.max(...mapped.segments!.map((s) => s.startSeconds ?? 0))).toBeLessThanOrEqual(86_400);
+    // A speaker's consecutive captions are one turn.
+    expect(mapped.segments![0]!.text).toBe('Caption number 0 of a very long day. Caption number 1 of a very long day. Caption number 2 of a very long day.');
+    expect(notetakerPayloadSchema.safeParse(mapped).success).toBe(true);
+  });
+
+  it('survives nonsense values from the device', async () => {
+    const { pocketToNotetaker } = await import('@/server/meetings/devices/pocket');
+    const { notetakerPayloadSchema } = await import('@/server/meetings/intake');
+    const mapped = pocketToNotetaker({
+      event: 'transcription.completed',
+      recording: { id: 'odd', duration: -5 },
+      transcript: [
+        { speaker: 'A', text: 'Hello there.', start: Number.NaN },
+        { speaker: 'B', text: '   ', start: 3 },
+        { speaker: 'B', text: 'x'.repeat(50_000), start: -10 },
+      ],
+    })!;
+    expect(mapped.segments).toHaveLength(2);
+    expect(mapped.durationSeconds).toBeUndefined();
+    expect(notetakerPayloadSchema.safeParse(mapped).success).toBe(true);
+  });
+});

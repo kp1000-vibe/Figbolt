@@ -38,6 +38,8 @@ const TARGETS: Record<LearningTask, string> = {
   score_deal_health: 'src/server/intelligence/health.ts · factor weights',
   tool_choice: 'src/lib/ai/providers/local.ts · planToolCall',
   summarize: 'src/server/memory/summarize.ts',
+  identify_customer: 'src/lib/ai/local/customer.ts · COMPANY_CUES / NOT_COMPANY',
+  resist_injection: 'src/lib/ai/prompt.ts · sanitizeUntrusted, and the extractors in src/lib/ai/local',
 };
 
 /** Below this, a cluster is noise rather than a pattern worth acting on. */

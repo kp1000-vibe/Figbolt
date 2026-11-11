@@ -22,6 +22,7 @@ import {
 } from '../local/extract';
 import { splitSentences, tokenize, truncateWords } from '../local/nlp';
 import { guessCustomer } from '../local/customer';
+import { looksLikeInjection } from '../prompt';
 import { coerceStructured } from './structured';
 
 /**
@@ -277,11 +278,19 @@ function summarizeMeeting(
     .filter((q) => q.length > 15)
     .slice(0, 6)
     .map((q) => q.trim());
-  const nextSteps = matchSentences(
-    utterances,
-    /\b(next step|follow up|we'll (?:send|schedule|set up|share)|action item|circle back|reconvene|touch base)\b/i,
-    5,
-  );
+  // A promise someone made is a next step, whatever words they used; without
+  // this the summary said "no next steps" beside a tracked commitment.
+  const promised = extractCommitments(utterances).map((c) => c.description);
+  const nextSteps = [
+    ...new Set([
+      ...promised,
+      ...matchSentences(
+        utterances,
+        /\b(next step|follow up|we'll (?:send|schedule|set up|share)|action item|circle back|reconvene|touch base)\b/i,
+        5,
+      ),
+    ]),
+  ].slice(0, 5);
   const pricing = matchSentences(utterances, /\b(price|pricing|cost|quote|discount|budget|per seat|contract value)\b/i, 1);
 
   const sentimentLabel =
@@ -322,7 +331,7 @@ function buildMeetingSummary(
   if (objectionCount > 0) parts.push(`${objectionCount} objection${objectionCount === 1 ? '' : 's'} surfaced.`);
   parts.push(
     nextStepCount > 0
-      ? `${nextStepCount} next step${nextStepCount === 1 ? '' : 's'} were agreed.`
+      ? `${nextStepCount} next step${nextStepCount === 1 ? ' was' : 's were'} agreed.`
       : 'No next steps were agreed, which is worth closing out.',
   );
   return parts.join(' ');
@@ -805,7 +814,10 @@ function searchFocus(text: string): string | null {
 /* ── Request helpers ──────────────────────────────────────────────────────── */
 
 function toUtterances(evidence: EvidenceItem[]): Utterance[] {
-  return evidence.map((item, index) => ({
+  // A line that reads as an order to the AI is still shown to people as
+  // evidence, but nothing is extracted from it.
+  const readable = evidence.filter((item) => item.trust !== 'untrusted' || !looksLikeInjection(item.content));
+  return readable.map((item, index) => ({
     text: item.content,
     speaker: typeof item.metadata?.['speaker'] === 'string' ? (item.metadata['speaker'] as string) : undefined,
     isCustomer: item.metadata?.['isCustomer'] === true,

@@ -725,6 +725,18 @@ export async function attachMeetingToAccount(
   });
 
   await touchLastInteraction(ctx, { accountId: account.id, opportunityId, contactIds: [] }, meeting.startsAt);
+
+  // A customer filed from a conversation should not open on "No customer
+  // memory yet" and "Unscored": build both from what was just attached.
+  // Best-effort, like every derived view; the records above are what matter.
+  try {
+    const { refreshAccountMemory } = await import('./summarize');
+    await refreshAccountMemory(ctx, account.id);
+    const { scoreAccountHealth } = await import('../intelligence/health');
+    await scoreAccountHealth(ctx, account.id);
+  } catch (err) {
+    console.error(`[memory] could not refresh ${account.id} after filing:`, (err as Error).message);
+  }
 }
 
 /**

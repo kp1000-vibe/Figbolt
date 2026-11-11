@@ -29,7 +29,7 @@ export type ApiKeyContext = Ctx & {
 };
 
 export type AuthFailure = {
-  status: 401 | 403 | 429;
+  status: 401 | 402 | 403 | 429;
   error: string;
 };
 
@@ -163,6 +163,18 @@ export async function authenticateRequest(
   if (row.revokedAt) return { failure: { status: 401, error: 'This API key was revoked.' } };
   if (row.expiresAt && row.expiresAt.getTime() < Date.now()) {
     return { failure: { status: 401, error: 'This API key has expired.' } };
+  }
+
+  // A workspace whose trial ended without a plan is locked in the app; its
+  // API keys and device webhooks stop with it, so nothing keeps importing.
+  const { workspaceLocked } = await import('../billing');
+  if (await workspaceLocked(db, row.workspaceId)) {
+    return {
+      failure: {
+        status: 402,
+        error: 'This workspace needs a plan. An admin can choose one under Settings → Billing.',
+      },
+    };
   }
   if (row.workspaceDeletedAt) {
     return { failure: { status: 401, error: 'That workspace no longer exists.' } };

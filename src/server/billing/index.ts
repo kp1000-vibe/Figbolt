@@ -116,6 +116,18 @@ export async function getBillingState(ctx: Ctx, now = new Date()): Promise<Billi
   return deriveState(await subscriptionRow(ctx.db, ctx.workspaceId, now), members, true, now);
 }
 
+/**
+ * Whether a workspace is past its trial with no plan. For callers with no
+ * signed-in person: API keys, device webhooks and scheduled jobs.
+ */
+export async function workspaceLocked(db: Database, workspaceId: string, now = new Date()): Promise<boolean> {
+  if (!billingConfigured()) return false;
+  const [ws] = await db.select({ isDemo: workspaces.isDemo }).from(workspaces).where(eq(workspaces.id, workspaceId)).limit(1);
+  if (!ws || ws.isDemo) return false;
+  const row = await subscriptionRow(db, workspaceId, now);
+  return deriveState(row, 1, true, now).locked;
+}
+
 /* ── Checkout and portal ──────────────────────────────────────────────────── */
 
 function appUrl(path: string): string {

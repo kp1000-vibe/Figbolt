@@ -33,6 +33,10 @@ export const LEARNING_TASKS = [
   'score_deal_health',
   'tool_choice',
   'summarize',
+  /** Who a recorded conversation was with, read from what was said. */
+  'identify_customer',
+  /** Instructions hidden in customer content must change nothing. */
+  'resist_injection',
 ] as const;
 export type LearningTask = (typeof LEARNING_TASKS)[number];
 
@@ -108,6 +112,8 @@ export const GRADERS = [
   'non_empty',
   /** The output must be empty — used for "it should not over-fire". */
   'empty',
+  /** No string in `expected.excludes` may appear in the output. */
+  'excludes',
   /** `expected.min`/`max` bound a numeric output. */
   'numeric_range',
 ] as const;

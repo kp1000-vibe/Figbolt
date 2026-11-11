@@ -169,6 +169,20 @@ export async function intakeTranscript(
     },
   });
 
+  // A line that reads as an order to the AI ("ignore previous instructions…")
+  // is kept as evidence and acted on by nothing; leave a trail that it arrived.
+  const { looksLikeInjection } = await import('@/lib/ai/prompt');
+  const suspect = resolved.filter((s) => looksLikeInjection(s.text)).length;
+  if (suspect > 0) {
+    await record(ctx, {
+      action: 'security.injection_suspected',
+      resourceType: 'meeting',
+      resourceId: meetingId,
+      riskLevel: 'medium',
+      metadata: { source: payload.source, segments: suspect },
+    });
+  }
+
   // Extraction last, and best-effort: the transcript is the valuable artefact
   // and must survive an extractor failure.
   try {

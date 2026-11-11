@@ -40,6 +40,11 @@ export type PocketEvent = {
   speakers?: Record<string, { name?: string }>;
 };
 
+/** The intake's own ceilings (see notetakerPayloadSchema). */
+const MAX_SEGMENTS = 5_000;
+const MAX_SECONDS = 86_400;
+const MAX_TURN_CHARS = 1_200;
+
 /** How stale a signed delivery may be. Blocks a captured request being replayed later. */
 const MAX_SKEW_MS = 5 * 60_000;
 
@@ -65,18 +70,26 @@ export function pocketToNotetaker(event: PocketEvent): NotetakerPayload | null {
   if (event.event !== 'transcription.completed') return null;
 
   const names = event.speakers ?? {};
-  const segments = (event.transcript ?? [])
-    .map((s) => {
-      const text = (s.text ?? '').trim();
-      if (!text) return null;
-      const label = s.speakerName?.trim() || (s.speaker ? names[s.speaker]?.name?.trim() : undefined) || s.speaker || 'Speaker';
-      return {
-        speaker: label.slice(0, 120),
-        text: text.slice(0, 20_000),
-        startSeconds: Math.max(0, Math.round(s.start ?? 0)),
-      };
-    })
-    .filter((s): s is NonNullable<typeof s> => s !== null);
+  const turns: { speaker: string; text: string; startSeconds: number }[] = [];
+  for (const s of event.transcript ?? []) {
+    const text = (s.text ?? '').trim();
+    if (!text) continue;
+    const label = s.speakerName?.trim() || (s.speaker ? names[s.speaker]?.name?.trim() : undefined) || s.speaker || 'Speaker';
+    const speaker = label.slice(0, 120);
+    const start = Number.isFinite(s.start) ? Math.min(MAX_SECONDS, Math.max(0, Math.round(s.start as number))) : 0;
+
+    // Pocket splits one turn into many short captions. Joining a speaker's
+    // consecutive captions reads better and keeps an all-day recording under
+    // the intake's segment limit instead of being rejected outright.
+    const last = turns[turns.length - 1];
+    if (last && last.speaker === speaker && last.text.length + text.length < MAX_TURN_CHARS) {
+      last.text = `${last.text} ${text}`;
+    } else {
+      turns.push({ speaker, text: text.slice(0, 20_000), startSeconds: start });
+    }
+  }
+  // Beyond the limit, keep the start of the conversation rather than nothing.
+  const segments = turns.slice(0, MAX_SEGMENTS);
 
   if (segments.length === 0) return null;
 
@@ -87,7 +100,9 @@ export function pocketToNotetaker(event: PocketEvent): NotetakerPayload | null {
     source: 'pocket',
     title: (rec.title?.trim() || 'Conversation (Pocket)').slice(0, 300),
     ...(startsAt ? { startsAt } : {}),
-    ...(typeof rec.duration === 'number' ? { durationSeconds: Math.round(rec.duration) } : {}),
+    ...(typeof rec.duration === 'number' && Number.isFinite(rec.duration) && rec.duration >= 0
+      ? { durationSeconds: Math.min(MAX_SECONDS, Math.round(rec.duration)) }
+      : {}),
     segments,
   };
 }

@@ -35,11 +35,17 @@ const TABS: Tab[] = [
   { href: '/meetings', label: 'Meetings', icon: 'calendar' },
 ];
 
+const GROUPING_SEGMENTS = new Set(['runs', 'transcript', 'email']);
+
 /** The page a back arrow returns to, or null on a top-level page. */
 function parentOf(pathname: string): { href: string; label: string } | null {
   const parts = pathname.split('/').filter(Boolean);
   if (parts.length < 2) return null;
-  const href = `/${parts.slice(0, -1).join('/')}`;
+  const up = parts.slice(0, -1);
+  // Some path segments only group pages and have no page of their own
+  // (/agents/x/runs/y): going "up" to one would be a dead link.
+  while (up.length > 1 && GROUPING_SEGMENTS.has(up[up.length - 1]!)) up.pop();
+  const href = `/${up.join('/')}`;
   const section = NAV_FLAT.find((item) => item.href === `/${parts[0]}`);
   return { href, label: parts.length === 2 && section ? section.label : 'Back' };
 }

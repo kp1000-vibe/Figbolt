@@ -232,7 +232,10 @@ function ItemCard({ item }: { item: InboxItem }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="min-w-0 text-sm font-medium text-text text-pretty">{item.title}</p>
-            <span className="shrink-0 text-2xs text-text-subtle">{relativeTime(item.createdAt)}</span>
+            {/* "5m ago" can tick over between the server render and the browser taking over. */}
+            <span suppressHydrationWarning className="shrink-0 text-2xs text-text-subtle">
+              {relativeTime(item.createdAt)}
+            </span>
           </div>
 
           {/* What happened / why it matters — both always rendered. */}

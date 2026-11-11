@@ -5,6 +5,7 @@ import { env } from '@/lib/env';
 import { safeEqual } from '@/lib/security/crypto';
 import { systemCtx } from '@/server/context';
 import { runSync } from '@/server/integrations/manage';
+import { workspaceLocked } from '@/server/billing';
 import { importRecentPlatformTranscripts } from '@/server/meetings/platforms';
 
 /**
@@ -51,6 +52,7 @@ export async function GET(request: Request) {
   let pocketCreated = 0;
   for (const p of pockets) {
     try {
+      if (await workspaceLocked(db, p.workspaceId)) continue;
       const ctx = { ...(await systemCtx(p.workspaceId, 'Pocket sync')), userId: p.userId };
       const r = await runSync(ctx, 'pocket');
       pocketCreated += r.created;
@@ -63,6 +65,7 @@ export async function GET(request: Request) {
   let imported = 0;
   for (const { workspaceId } of rows) {
     try {
+      if (await workspaceLocked(db, workspaceId)) continue;
       const ctx = await systemCtx(workspaceId, 'Meeting transcript import');
       const r = await importRecentPlatformTranscripts(ctx);
       checked += r.checked;

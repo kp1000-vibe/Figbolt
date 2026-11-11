@@ -195,3 +195,32 @@ describe('Stripe webhooks', () => {
     expect(await getBillingState(h.ctxFor('owner'), new Date(Date.now() + 60 * DAY))).toMatchObject({ enabled: false, locked: false });
   });
 });
+
+describe('the lock reaches beyond the screens', () => {
+  let h: Harness;
+  beforeAll(async () => {
+    h = await createHarness();
+  });
+  afterAll(async () => h.cleanup());
+
+  it('stops API keys and device webhooks once the trial is over with no plan', async () => {
+    const { createApiKey, authenticateRequest } = await import('@/server/api/auth');
+    const { workspaceLocked } = await import('@/server/billing');
+    const key = await createApiKey(h.ctxFor('owner'), { name: 'Pocket webhook', role: 'member' });
+    const call = () => authenticateRequest(new Request('http://x/api/v1/accounts', { headers: { authorization: `Bearer ${key.plaintext}` } }));
+
+    // In trial: works.
+    expect('ctx' in (await call())).toBe(true);
+    expect(await workspaceLocked(h.db, h.workspaceId)).toBe(false);
+
+    // Trial over, no plan: refused with "payment required".
+    await h.db.update(billingSubscriptions).set({ trialEndsAt: new Date(Date.now() - DAY) }).where(eq(billingSubscriptions.workspaceId, h.workspaceId));
+    expect(await workspaceLocked(h.db, h.workspaceId)).toBe(true);
+    const refused = await call();
+    expect('failure' in refused && refused.failure.status).toBe(402);
+
+    // Paid: works again.
+    await h.db.update(billingSubscriptions).set({ stripeSubscriptionId: 'sub_ok', status: 'active' }).where(eq(billingSubscriptions.workspaceId, h.workspaceId));
+    expect('ctx' in (await call())).toBe(true);
+  });
+});

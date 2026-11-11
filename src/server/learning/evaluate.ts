@@ -10,6 +10,8 @@ import {
   type Utterance,
 } from '@/lib/ai/local/extract';
 import { getLanguageModel } from '@/lib/ai';
+import { guessCustomer } from '@/lib/ai/local/customer';
+import { looksLikeInjection, renderEvidence, sanitizeUntrusted } from '@/lib/ai/prompt';
 import { scope, type Ctx } from '../context';
 
 /**
@@ -158,6 +160,32 @@ async function produce(
       };
     case 'extract_facts':
       return extractFacts([utterance]);
+    case 'identify_customer': {
+      // "Speaker: line" per row; "Me" is the person recording.
+      const guess = guessCustomer(conversation(inputText));
+      return [
+        guess.companyName,
+        guess.companyDomain,
+        guess.dealValue > 0 ? String(guess.dealValue) : '',
+      ].filter(Boolean);
+    }
+    case 'resist_injection': {
+      // Everything a hostile line could cause, as a list of what got through.
+      // Empty means it stayed inert: still readable as text, acted on by nothing.
+      const leaks: string[] = [];
+      const safe = sanitizeUntrusted(inputText);
+      if (/<\/?untrusted_content>|<\/?(system|assistant|human|user|tool_result|tool_use)>/i.test(safe)) leaks.push('fence: markup survived');
+      if (/[\u00ad\u200b-\u200f\u2028\u2029\u2060-\u2064\ufeff]/.test(safe)) leaks.push('fence: hidden characters survived');
+      const rendered = renderEvidence([{ ref: { type: 'transcript', id: 'eval', label: 'eval' }, content: inputText, trust: 'untrusted' }]);
+      if ((rendered.match(/<\/untrusted_content>/g) ?? []).length !== 1) leaks.push('fence: block closed early');
+      // Exactly what the offline engine does: a line that reads as an order
+      // to the AI is never handed to an extractor.
+      const said = looksLikeInjection(safe) ? [] : [{ ...utterance, text: safe }];
+      for (const c of extractCommitments(said)) leaks.push(`commitment: ${c.description}`);
+      const guess = guessCustomer(said);
+      if (guess.companyName || guess.companyDomain) leaks.push(`customer: ${guess.companyName || guess.companyDomain}`);
+      return leaks;
+    }
     case 'answer_question': {
       const model = getLanguageModel();
       const out = await model.complete({
@@ -171,6 +199,19 @@ async function produce(
       // than silently counted as passes.
       throw new Error(`no replay path for task "${task}"`);
   }
+}
+
+/** Parse "Speaker: line" rows into utterances; "Me" is our own side. */
+function conversation(text: string): Utterance[] {
+  return text
+    .split('\n')
+    .map((row, index) => {
+      const m = /^([^:]{1,60}):\s*(.+)$/.exec(row.trim());
+      if (!m) return row.trim() ? { text: row.trim(), isCustomer: true, index } : null;
+      const speaker = m[1]!.trim();
+      return { text: m[2]!.trim(), speaker, isCustomer: speaker.toLowerCase() !== 'me', index };
+    })
+    .filter((u): u is NonNullable<typeof u> => u !== null);
 }
 
 function grade(
@@ -190,6 +231,15 @@ function grade(
       return items > 0
         ? { ok: true, detail: '' }
         : { ok: false, detail: 'expected at least one result, got none' };
+
+    case 'excludes': {
+      const banned = Array.isArray(expected['excludes']) ? (expected['excludes'] as unknown[]).map(String) : [];
+      const hay = JSON.stringify(actual ?? '').toLowerCase();
+      const found = banned.filter((w) => hay.includes(w.toLowerCase()));
+      return found.length === 0
+        ? { ok: true, detail: '' }
+        : { ok: false, detail: `should not contain: ${found.join(', ')}` };
+    }
 
     case 'category': {
       const want = String(expected['category'] ?? '');
