@@ -12,6 +12,7 @@
  *   6. flows      the main user journeys in a real browser, including filing a
  *                 freshly seeded recording under a brand-new customer
  *   7. api        every endpoint without credentials, plus security headers
+ *   8. timezone   times shown on the reader's clock, with the server in UTC
  *
  * Everything runs against the local demo database (./.pglite) with the
  * offline AI engine, whatever .env says: DATABASE_URL, the model router and
@@ -42,6 +43,8 @@ const SAFE_ENV = {
   INTEGRATION_MODE: 'demo',
   EMAIL_PROVIDER: 'console',
   QA_BASE: BASE,
+  // Like the deployed server, so the timezone check means something.
+  TZ: 'UTC',
 };
 
 function run(label, command, args, { background = false } = {}) {
@@ -112,6 +115,7 @@ if (!quick) {
         await step('pages', 'node', ['scripts/qa/pages.mjs', OUT]);
         await step('flows', 'node', ['scripts/qa/flows.mjs', OUT]);
         await step('api', 'node', ['scripts/qa/api.mjs']);
+        await step('timezone', 'node', ['scripts/qa/timezone.mjs']);
       } else {
         results.push({ label: 'server did not start', ok: false });
       }

@@ -27,6 +27,7 @@
     "qa:pages": "node scripts/qa/pages.mjs",
     "qa:flows": "node scripts/qa/flows.mjs",
     "qa:api": "node scripts/qa/api.mjs",
+    "qa:timezone": "node scripts/qa/timezone.mjs",
     "test:watch": "vitest"
   },
   "dependencies": {

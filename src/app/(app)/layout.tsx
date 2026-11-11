@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { NoWorkspaceError, UnauthenticatedError, listUserWorkspaces } from '@/lib/auth/session';
-import { requireCtx } from '@/server/context';
+import { readTimeZoneCookie, requireCtx } from '@/server/context';
 import { inboxCounts } from '@/server/inbox';
 import { listPendingApprovals } from '@/server/approvals';
 import { countOpenTasks } from '@/server/crm/tasks';
@@ -62,6 +62,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       }}
       billing={billing}
       canManageBilling={can(session.role, 'workspace:manage')}
+      timeZone={await readTimeZoneCookie()}
     >
       {children}
     </AppShell>

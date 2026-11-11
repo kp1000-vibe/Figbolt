@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { currentTimeZone, startOfDayIn } from '@/lib/timezone';
 import { accounts, commitments, contacts, opportunities, tasks, users } from '@/db/schema';
 import { NotFoundError, scope, scoped, type Ctx } from '../context';
 import { ctxAssert } from '../context';
@@ -17,8 +18,7 @@ export type TaskFilters = {
 };
 
 export async function listTasks(ctx: Ctx, filters: TaskFilters = {}) {
-  const startOfTomorrow = new Date();
-  startOfTomorrow.setHours(24, 0, 0, 0);
+  const startOfTomorrow = new Date(startOfDayIn(currentTimeZone()).getTime() + 86_400_000);
   const weekOut = new Date(Date.now() + 7 * 86_400_000);
 
   return ctx.db
@@ -89,8 +89,7 @@ export async function countOpenTasks(ctx: Ctx, userId: string): Promise<number> 
 
 export async function taskCounts(ctx: Ctx, userId?: string) {
   const mine = userId ? or(eq(tasks.assigneeId, userId), isNull(tasks.assigneeId)) : undefined;
-  const startOfTomorrow = new Date();
-  startOfTomorrow.setHours(24, 0, 0, 0);
+  const startOfTomorrow = new Date(startOfDayIn(currentTimeZone()).getTime() + 86_400_000);
 
   const [row] = await ctx.db
     .select({

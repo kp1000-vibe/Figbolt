@@ -309,6 +309,13 @@ const SEEDS: Seed[] = [
   },
   {
     task: 'identify_customer',
+    inputText: "Omar: I'm the general manager at Studio 54 Events, we do about forty weddings a year.",
+    expected: { contains: ['Studio 54 Events'] },
+    grader: 'contains',
+    label: 'a company name with a number in it is kept whole',
+  },
+  {
+    task: 'identify_customer',
     inputText: "Priya: Likewise. I'm Priya, I'm from Initech. Our budget is $40k.",
     expected: { excludes: ['Our'], },
     grader: 'excludes',

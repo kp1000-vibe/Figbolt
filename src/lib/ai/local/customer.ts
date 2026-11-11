@@ -23,7 +23,8 @@ const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 // A dot is allowed inside a word ("Booking.com") but never ends one, so a
 // company at the end of a sentence does not swallow the next sentence's start.
 const NAME_WORD = "[A-Z][A-Za-z0-9&'-]*(?:\\.[A-Za-z0-9]+)*";
-const COMPANY = `(${NAME_WORD}(?:\\s(?:${NAME_WORD}|of|and|&)){0,3})`;
+// Later words may also be numbers or start with one: "Studio 54", "Area 9B".
+const COMPANY = `(${NAME_WORD}(?:\\s(?:${NAME_WORD}|[0-9][A-Za-z0-9]*|of|and|&)){0,3})`;
 
 const SELF = "(?:I'm|I am|[Ww]e're|[Ww]e are|I work|I run|I lead|I head|I manage|I own)";
 const COMPANY_CUES = [

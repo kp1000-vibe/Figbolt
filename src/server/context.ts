@@ -1,4 +1,5 @@
 import { and, eq, isNull, type SQL } from 'drizzle-orm';
+import { setRequestTimeZone, TZ_COOKIE, validTimeZone } from '@/lib/timezone';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import type { Database } from '@/db/client';
 import { getDb } from '@/db/client';
@@ -40,8 +41,29 @@ export type Ctx = {
 };
 
 /** Build a Ctx for the signed-in user of the current request. */
+/** The timezone the browser reported, or null. Validated before use. */
+export async function readTimeZoneCookie(): Promise<string | null> {
+  try {
+    const { cookies } = await import('next/headers');
+    const raw = (await cookies()).get(TZ_COOKIE)?.value;
+    if (!raw) return null;
+    let value = raw;
+    try {
+      value = decodeURIComponent(raw);
+    } catch {
+      // keep the raw text; validation below rejects anything odd
+    }
+    return validTimeZone(value);
+  } catch {
+    // Outside a request (scripts, tests) there are no cookies.
+    return null;
+  }
+}
+
 export async function requireCtx(preferredWorkspaceId?: string): Promise<Ctx & { session: WorkspaceContext }> {
   const session = await requireWorkspace(preferredWorkspaceId);
+  // Dates on this request are shown on the reader's clock, not the server's.
+  setRequestTimeZone(await readTimeZoneCookie());
   const db = await getDb();
   return {
     db,

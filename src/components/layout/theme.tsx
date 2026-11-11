@@ -26,6 +26,33 @@ export function ThemeScript() {
   return <script dangerouslySetInnerHTML={{ __html: script }} suppressHydrationWarning />;
 }
 
+/**
+ * Tell the server which timezone this browser is in, via the `tz` cookie, so
+ * times are printed on the reader's clock. On a signed-in page that was just
+ * rendered without it (a first visit, or after travelling), load once more so
+ * the page is right rather than showing UTC until the next click.
+ */
+export function TimeZoneScript() {
+  const script = `
+(function () {
+  try {
+    var tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!tz) return;
+    var want = 'tz=' + encodeURIComponent(tz);
+    if (document.cookie.split('; ').indexOf(want) !== -1) return;
+    document.cookie = want + '; path=/; max-age=31536000; samesite=lax';
+    var p = location.pathname;
+    var pub = p === '/' || p === '/login' || p === '/signup' || p === '/why' || p === '/ai-crm' || p.indexOf('/crm-for-') === 0;
+    if (!pub && document.cookie.split('; ').indexOf(want) !== -1 && !sessionStorage.getItem('tz-reloaded')) {
+      sessionStorage.setItem('tz-reloaded', '1');
+      location.reload();
+    }
+  } catch (e) {}
+})();`.trim();
+
+  return <script dangerouslySetInnerHTML={{ __html: script }} suppressHydrationWarning />;
+}
+
 export type Theme = 'light' | 'dark' | 'system';
 
 export function useTheme() {

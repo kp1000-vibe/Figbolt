@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { currentTimeZone, hourIn, startOfDayIn } from '@/lib/timezone';
 import {
   accounts,
   agentRuns,
@@ -74,8 +75,7 @@ export type Briefing = {
 };
 
 export async function buildBriefing(ctx: Ctx, userName: string): Promise<Briefing> {
-  const startOfDay = new Date();
-  startOfDay.setHours(0, 0, 0, 0);
+  const startOfDay = startOfDayIn(currentTimeZone());
   const endOfDay = new Date(startOfDay.getTime() + 86_400_000);
 
   const [stalled, overdueCommitments, declining, closeDatePassed, todaysMeetings, dueToday, recentRuns, approvalCount] =
@@ -378,7 +378,7 @@ export async function buildBriefing(ctx: Ctx, userName: string): Promise<Briefin
     );
   }
 
-  const hour = new Date().getHours();
+  const hour = hourIn(currentTimeZone());
   const greeting = `${hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'} ${userName.split(' ')[0]}`;
 
   return {

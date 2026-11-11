@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
-import { ThemeScript } from '@/components/layout/theme';
+import { ThemeScript, TimeZoneScript } from '@/components/layout/theme';
 import { ServiceWorkerRegistration } from '@/components/layout/service-worker';
 import { SITE } from '@/lib/seo';
 import { env } from '@/lib/env';
@@ -52,6 +52,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <head>
         <ThemeScript />
+        <TimeZoneScript />
       </head>
       {/*
         suppressHydrationWarning: extensions (password managers, dark-mode

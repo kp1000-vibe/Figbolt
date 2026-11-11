@@ -1,4 +1,5 @@
 import type { HealthRationale } from '@/db/schema';
+import { currentTimeZone } from '@/lib/timezone';
 import {
   BAND_LABEL,
   BAND_TONE,
@@ -58,7 +59,7 @@ export function HealthPanel({
         <div>
           <CardTitle>{title}</CardTitle>
           <p className="mt-0.5 text-2xs text-text-subtle">
-            Recomputed {new Date(rationale.computedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+            Recomputed {new Date(rationale.computedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: currentTimeZone() })}
           </p>
         </div>
         {band && <Badge tone={BAND_TONE[band]} size="md">{BAND_LABEL[band]}</Badge>}
