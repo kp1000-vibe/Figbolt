@@ -8,6 +8,7 @@ import {
 } from '@/db/schema';
 import { scope, ValidationError, type Ctx } from '../context';
 import { createApproval } from '../approvals';
+import { draftMeetingFollowUp, type MeetingFollowUp } from './follow-up';
 
 /**
  * Turning what was said in a meeting into what the CRM should do about it.
@@ -34,6 +35,11 @@ import { createApproval } from '../approvals';
  *   3. **The approver sees the tool's own preview.** Built by calling the
  *      registered tool's `preview()`, not by paraphrasing here, so what is
  *      shown is what will run.
+ *
+ * The follow-up email is proposed as `send_email`: the approver reads the
+ * exact message and recipients, may edit them, and one click sends it. It is
+ * HIGH risk, so it never runs without that click, whatever the workspace lets
+ * agents do on their own.
  */
 
 export type ProposedAction = {
@@ -81,7 +87,23 @@ export async function proposeMeetingActions(
   await ensureToolsLoaded();
 
   const sources = evidenceFor(meeting.id, meeting.title, intelligence);
-  const candidates = buildCandidates(meeting, intelligence);
+
+  // The follow-up is written now, from the finished summary, and kept on the
+  // meeting so the page can show it whether or not it is sent.
+  let followUp: MeetingFollowUp | null = null;
+  try {
+    followUp = await draftMeetingFollowUp(ctx, meeting, intelligence);
+  } catch (err) {
+    console.error(`[propose] follow-up draft failed for ${meetingId}:`, (err as Error).message);
+  }
+  if (followUp) {
+    await ctx.db
+      .update(meetings)
+      .set({ intelligence: { ...intelligence, followUpDraft: { subject: followUp.subject, body: followUp.body } } })
+      .where(and(scope(ctx, meetings), eq(meetings.id, meetingId)));
+  }
+
+  const candidates = buildCandidates(meeting, intelligence, followUp);
 
   const proposed: ProposedAction[] = [];
   const rejected: { tool: string; reason: string }[] = [];
@@ -158,6 +180,7 @@ type Candidate = {
 function buildCandidates(
   meeting: typeof meetings.$inferSelect,
   intelligence: MeetingIntelligence,
+  followUp: MeetingFollowUp | null,
 ): Candidate[] {
   const out: Candidate[] = [];
   const link = {
@@ -200,25 +223,22 @@ function buildCandidates(
     });
   }
 
-  // 3. A follow-up email, only when extraction actually wrote one. Drafting is
-  //    MEDIUM risk and reversible; sending is a separate HIGH-risk decision the
-  //    rep makes afterwards, so this never proposes send_email.
-  const draft = intelligence.followUpDraft;
-  if (draft && draft.subject.trim() && draft.body.trim().length >= 10) {
-    const recipients = meeting.participantEmails.filter((e) => e && e.includes('@'));
-    if (recipients.length > 0) {
-      out.push({
-        tool: 'draft_email',
-        title: `Draft follow-up: ${truncate(draft.subject, 50)}`,
-        rationale: 'A follow-up drafted from what was agreed. Saved as a draft, not sent.',
-        payload: {
-          to: recipients.slice(0, 20),
-          subject: truncate(draft.subject, 300),
-          body: draft.body,
-          ...link,
-        },
-      });
-    }
+  // 3. The follow-up email, to the people who were in the conversation.
+  //    Proposed for sending: the approver sees the exact message, may edit
+  //    it, and one click sends it. Nothing goes out without that click.
+  if (followUp) {
+    out.push({
+      tool: 'send_email',
+      title: `Send follow-up to ${followUp.firstName}: ${truncate(followUp.subject, 50)}`,
+      rationale: `Recaps "${meeting.title}" and the agreed next steps. Read it, edit if needed, and send.`,
+      payload: {
+        to: followUp.to,
+        subject: followUp.subject,
+        body: followUp.body,
+        ...(followUp.contactId ? { contactId: followUp.contactId } : {}),
+        ...link,
+      },
+    });
   }
 
   return out;
@@ -285,8 +305,10 @@ export async function pendingActionsForMeeting(ctx: Ctx, meetingId: string) {
       status: approvals.status,
       riskLevel: approvals.riskLevel,
       preview: approvals.preview,
+      payload: approvals.payload,
       sources: approvals.sources,
       createdAt: approvals.createdAt,
+      expiresAt: approvals.expiresAt,
     })
     .from(approvals)
     .where(scope(ctx, approvals));
@@ -294,3 +316,25 @@ export async function pendingActionsForMeeting(ctx: Ctx, meetingId: string) {
   return rows.filter((row) => (row.sources ?? []).some((s) => ids.has(s.id)));
 }
 
+
+/**
+ * Propose the CRM changes for a meeting as soon as it can be: it has a
+ * summary, a customer, and nothing was proposed for it yet. Called wherever a
+ * transcript arrives (a recorder, a notetaker, Zoom, a phone call, a memo) and
+ * when a recording is filed under a customer, so the person's only job is to
+ * approve. Best-effort: a failure here never loses the transcript.
+ */
+export async function autoProposeMeetingActions(ctx: Ctx, meetingId: string): Promise<number> {
+  try {
+    const [meeting] = await ctx.db
+      .select({ accountId: meetings.accountId, intelligence: meetings.intelligence, proposedAt: meetings.actionsProposedAt })
+      .from(meetings)
+      .where(and(scope(ctx, meetings), eq(meetings.id, meetingId)))
+      .limit(1);
+    if (!meeting?.accountId || !meeting.intelligence || meeting.proposedAt) return 0;
+    return (await proposeMeetingActions(ctx, meetingId)).proposed.length;
+  } catch (err) {
+    console.error(`[propose] automatic proposal failed for ${meetingId}:`, (err as Error).message);
+    return 0;
+  }
+}

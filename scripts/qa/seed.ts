@@ -15,7 +15,7 @@ async function main() {
   }
 
   const { getDb } = await import('@/db/client');
-  const { users, workspaceMembers, workspaces } = await import('@/db/schema');
+  const { accounts, contacts, users, workspaceMembers, workspaces } = await import('@/db/schema');
   const { intakeTranscript } = await import('@/server/meetings/intake');
 
   const db = await getDb();
@@ -57,8 +57,49 @@ async function main() {
     ],
   });
 
+  // A fresh customer for the follow-up, voice memo and mailbox journeys, so a
+  // second run never trips over what the first one created or approved.
+  const domain = `brightwater-${stamp}.test`;
+  const [fresh] = await db
+    .insert(accounts)
+    .values({ workspaceId: workspace.id, name: `Brightwater ${stamp.slice(-4).toUpperCase()}`, domain, ownerId: member!.id })
+    .returning({ id: accounts.id, name: accounts.name });
+  await db.insert(contacts).values({
+    workspaceId: workspace.id,
+    accountId: fresh!.id,
+    firstName: 'Dana',
+    lastName: 'Lee',
+    email: `dana@${domain}`,
+    title: 'Operations Director',
+    ownerId: member!.id,
+  });
+  // A recorded video call with Dana, already on the invite: it arrives with
+  // its tasks and follow-up email waiting for one-click approval.
+  const call = await intakeTranscript(ctx, {
+    externalId: `zoom:qa-${stamp}`,
+    source: 'zoom',
+    title: `Brightwater pilot review ${stamp}`,
+    startsAt: new Date(Date.now() - 3 * 3600_000).toISOString(),
+    durationSeconds: 1800,
+    attendees: [`dana@${domain}`],
+    segments: [
+      { speaker: me, text: 'Thanks for joining. Shall we go through the pilot plan?', startSeconds: 0 },
+      { speaker: 'Dana Lee', text: 'Yes. We agreed to start the pilot with the operations team in January.', startSeconds: 10 },
+      { speaker: me, text: 'I will send you the onboarding checklist by Friday.', startSeconds: 22 },
+      { speaker: 'Dana Lee', text: 'Can you also include the pricing for the second phase?', startSeconds: 30 },
+      { speaker: me, text: 'Yes, we will include the second phase pricing in that email.', startSeconds: 38 },
+    ],
+  });
+
   mkdirSync('.qa', { recursive: true });
-  writeFileSync('.qa/seed.json', JSON.stringify({ meetingId: result.meetingId, company, contact: 'Nora Vance' }, null, 2));
+  writeFileSync(
+    '.qa/seed.json',
+    JSON.stringify(
+      { meetingId: result.meetingId, company, contact: 'Nora Vance', freshAccountId: fresh!.id, freshAccount: fresh!.name, followUpMeetingId: call.meetingId },
+      null,
+      2,
+    ),
+  );
   console.log(`Seeded meeting ${result.meetingId} for ${company}`);
   // Close the local database cleanly so the server that starts next sees this.
   const { closeDb } = await import('@/db/client');

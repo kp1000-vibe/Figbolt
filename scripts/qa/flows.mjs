@@ -203,6 +203,87 @@ await flow('pocket-connect-rejects-bad-key', async () => {
   await dlg.locator('input').first().fill('not-a-pocket-key-123'); await dlg.getByRole('button', { name: 'Connect Pocket' }).click(); await page.waitForTimeout(2500);
   const t = await dlg.innerText(); expect(/starts with pk_/.test(t), 'no validation message'); await page.keyboard.press('Escape');
 });
+await flow('follow-up-one-click-send', async () => {
+  if (!seed?.followUpMeetingId) return 'skipped: no seeded call (run `npm run qa`)';
+  await go(`/meetings/${seed.followUpMeetingId}`);
+  const main = page.locator('main');
+  const card = main.locator('div.overflow-hidden', { hasText: 'Send follow-up to Dana' }).first();
+  expect(await card.count(), 'no follow-up email waiting on the meeting');
+  const text = await card.innerText();
+  expect(/To\s*dana@brightwater-/.test(text), 'follow-up not addressed to Dana: ' + text.slice(0, 200));
+  expect(/Hi Dana/.test(text), 'follow-up body missing');
+  expect(await main.getByRole('button', { name: 'Approve & run' }).count(), 'no one-click task approval on the meeting');
+  // One click approves a task…
+  await main.getByRole('button', { name: 'Approve & run' }).first().click(); await page.waitForTimeout(4000);
+  let t = await toast(); expect(!/could not|fail|error/i.test(t), 'task approve toast: ' + t);
+  // …and one click sends the email.
+  await card.getByRole('button', { name: 'Approve & send' }).click(); await page.waitForTimeout(5000);
+  t = await toast(); expect(!/could not|fail|error/i.test(t), 'send toast: ' + t);
+  await go(`/meetings/${seed.followUpMeetingId}`);
+  expect(!(await main.locator('div.overflow-hidden', { hasText: 'Send follow-up to Dana' }).count()), 'follow-up still waiting after sending');
+  expect(/executed/.test(await main.innerText()), 'approved actions not shown as done');
+  return t;
+});
+await flow('voice-memo-on-account', async () => {
+  if (!seed?.freshAccountId) return 'skipped: no seeded account (run `npm run qa`)';
+  await go(`/accounts/${seed.freshAccountId}`);
+  await page.getByRole('button', { name: 'Voice memo' }).click();
+  const dlg = page.locator('[role="dialog"]'); await dlg.waitFor({ timeout: 10000 });
+  const save = dlg.getByRole('button', { name: 'Save and update' });
+  expect(await save.isDisabled(), 'save is enabled with nothing said');
+  await dlg.locator('textarea').fill('Quick update after the site visit. They want to expand the pilot to forty people next quarter. I will send a revised quote by Friday. Their concern is that the price is too expensive.');
+  await save.click(); await dlg.waitFor({ state: 'detached', timeout: 90000 });
+  await page.waitForTimeout(2500);
+  const t = await page.locator('main').innerText();
+  expect(/Waiting for your approval/i.test(t), 'no approvals shown on the account: ' + (await toast()));
+  expect(/Voice memo: Quick update/.test(t), 'memo proposal not listed');
+  expect(!/Voice memo will/.test(t), 'the promise is attributed to "Voice memo", not the person');
+  return await toast();
+});
+await flow('meeting-record-in-figbolt', async () => {
+  await go('/meetings');
+  const hrefs = await page.locator('main a[href^="/meetings/mtg_"]').evaluateAll(a => a.map(x => x.getAttribute('href')));
+  let found = false;
+  for (const h of hrefs.slice(0, 40)) { await go(h); if (await page.getByRole('button', { name: 'Record this meeting' }).count()) { found = true; break; } }
+  if (!found) return 'skipped: every listed meeting already has a transcript';
+  await page.getByRole('button', { name: 'Record this meeting' }).click();
+  const dlg = page.locator('[role="dialog"]'); await dlg.waitFor({ timeout: 10000 });
+  await dlg.locator('textarea').fill('We walked through the rollout plan together. They agreed to start with the finance team in January. We will send the onboarding checklist tomorrow.');
+  await dlg.getByRole('button', { name: 'Save and update' }).click(); await dlg.waitFor({ state: 'detached', timeout: 90000 });
+  await page.waitForTimeout(2500);
+  const t = await page.locator('main').innerText();
+  expect(!(await page.getByRole('button', { name: 'Record this meeting' }).count()), 'still offers to record: ' + (await toast()));
+  expect(/rollout plan/.test(t), 'transcript not shown on the meeting');
+  return await toast();
+});
+await flow('find-emails-approve-with-edit', async () => {
+  await go('/integrations'); const card = page.locator('h3:text-is("Gmail")').locator('xpath=ancestor::*[contains(@class,"overflow-hidden")][1]');
+  expect(await card.count(), 'no Gmail card');
+  if (await card.getByRole('button', { name: 'Connect', exact: true }).count()) { await card.getByRole('button', { name: 'Connect', exact: true }).click(); await page.waitForTimeout(3500); }
+  if (!seed?.freshAccountId) return 'skipped: no seeded account (run `npm run qa`)';
+  await go(`/accounts/${seed.freshAccountId}`);
+  await page.getByRole('button', { name: 'Find emails' }).click();
+  const dlg = page.locator('[role="dialog"]'); await dlg.waitFor({ timeout: 10000 });
+  await dlg.getByRole('button', { name: /^Search/ }).click(); await dlg.waitFor({ state: 'detached', timeout: 60000 });
+  await page.waitForTimeout(2500);
+  const section = page.locator('section[aria-label="Waiting for your approval"]');
+  const t = await section.innerText().catch(() => '');
+  expect(/File \d+ emails? under/.test(t), 'no email filing proposed: ' + (await toast()));
+  expect(/Add Priya Nair as a contact/.test(t), 'new contact not proposed');
+  // Edit the contact, then approve the edited version.
+  await section.getByRole('button', { name: 'Edit first' }).nth(1).click();
+  const edit = page.locator('[role="dialog"]'); await edit.waitFor({ timeout: 10000 });
+  expect(/Edit before approving/.test(await edit.innerText()), 'edit dialog did not open');
+  await edit.locator('#edit-title').fill('Head of Finance');
+  await edit.getByRole('button', { name: 'Approve edited' }).click(); await page.waitForTimeout(5000);
+  const done = await toast(); expect(!/could not|fail|error/i.test(done), 'approve-edited toast: ' + done);
+  // One click for the filing itself.
+  await section.getByRole('button', { name: /^Approve/ }).first().click(); await page.waitForTimeout(9000);
+  const filed = await toast(); expect(!/could not|fail|error/i.test(filed), 'approve toast: ' + filed);
+  await page.reload(); await page.waitForTimeout(2500);
+  expect(/Priya Nair/.test(await page.locator('main').innerText()), 'the approved contact is not on the account');
+  return filed;
+});
 await flow('settings-save-context', async () => {
   await go('/settings'); const ta = page.locator('main textarea').first(); const v = await ta.inputValue(); await ta.fill(v.endsWith(' ') ? v.trimEnd() : v + ' '); await ta.fill(v + ' Updated.'); await page.getByRole('button', { name: 'Save context' }).click(); await page.waitForTimeout(3000); const t = await toast(); expect(/saved|updated/i.test(t), 'toast: ' + t); return t;
 });

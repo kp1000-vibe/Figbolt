@@ -5,6 +5,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Field, Textarea } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/feedback';
+import { VoiceMemoButton } from '@/components/crm/voice-memo';
+import { ApprovalCard } from '@/components/ai/approval-card';
+import type { ApprovalPreview, RiskLevel, SourceRef } from '@/db/schema';
 import {
   importPlatformTranscriptAction,
   proposeActionsAction,
@@ -27,7 +30,12 @@ export type ProposedRow = {
   title: string;
   rationale: string | null;
   status: string;
-  riskLevel: string;
+  riskLevel: RiskLevel;
+  preview: ApprovalPreview | null;
+  payload: Record<string, unknown>;
+  sources: SourceRef[];
+  createdAt: string;
+  expiresAt: string | null;
 };
 
 export function CapturePanel({
@@ -37,6 +45,7 @@ export function CapturePanel({
   transcriptionStatus,
   transcriptionError,
   transcriptionAvailable,
+  hasRecording = false,
   platformLabel = null,
   callEnded = true,
   actionsProposed,
@@ -48,6 +57,8 @@ export function CapturePanel({
   transcriptionStatus: string;
   transcriptionError: string | null;
   transcriptionAvailable: boolean;
+  /** The meeting has a recording link that can be transcribed. */
+  hasRecording?: boolean;
   /** Zoom / Google Meet / Microsoft Teams, when the meeting link is one. */
   platformLabel?: string | null;
   callEnded?: boolean;
@@ -62,6 +73,7 @@ export function CapturePanel({
           status={transcriptionStatus}
           error={transcriptionError}
           canAutoTranscribe={transcriptionAvailable}
+          hasRecording={hasRecording}
           platformLabel={platformLabel}
           callEnded={callEnded}
         />
@@ -82,6 +94,7 @@ function TranscriptCapture({
   status,
   error,
   canAutoTranscribe,
+  hasRecording,
   platformLabel,
   callEnded,
 }: {
@@ -89,6 +102,7 @@ function TranscriptCapture({
   status: string;
   error: string | null;
   canAutoTranscribe: boolean;
+  hasRecording: boolean;
   platformLabel: string | null;
   callEnded: boolean;
 }) {
@@ -157,7 +171,13 @@ function TranscriptCapture({
               </Button>
             </form>
           )}
-          {canAutoTranscribe && (
+          <VoiceMemoButton
+            size="sm"
+            variant={platformLabel && callEnded ? 'secondary' : 'primary'}
+            meetingId={meetingId}
+            canTranscribeAudio={canAutoTranscribe}
+          />
+          {canAutoTranscribe && hasRecording && (
             <form action={run}>
               <input type="hidden" name="meetingId" value={meetingId} />
               <Button type="submit" variant="primary" size="sm" disabled={pending}>
@@ -170,12 +190,10 @@ function TranscriptCapture({
           </Button>
         </div>
 
-        {!canAutoTranscribe && (
-          <p className="mt-2 text-2xs text-text-subtle text-pretty">
-            Automatic transcription is switched off. Set TRANSCRIPTION_PROVIDER to enable it, or
-            paste a transcript from your notetaker — both take the same path from here.
-          </p>
-        )}
+        <p className="mt-2 text-2xs text-text-subtle text-pretty">
+          Record the meeting here as it happens, or paste a transcript from your notetaker. Both
+          take the same path: a summary, then changes to the account for you to approve.
+        </p>
 
         {showPaste && (
           <form action={run} className="mt-4 border-t border-border pt-4">
@@ -246,8 +264,8 @@ function ProposedActions({
           <>
             <p className="text-sm text-text-muted text-pretty">
               Turn what was agreed into real CRM changes: the summary logged on the account, a
-              task for each commitment, and a follow-up email drafted. Nothing is applied until
-              you approve it.
+              task for each next step, and a follow-up email ready to send. Nothing is applied
+              until you approve it.
             </p>
             {hasIntelligence ? (
               <form action={propose} className="mt-4">
@@ -269,8 +287,30 @@ function ProposedActions({
           </>
         ) : (
           <>
-            <ul className="space-y-2.5">
-              {proposals.map((p) => (
+            {/* Waiting ones are decided right here: approve, edit, or discard. */}
+            <div className="space-y-3">
+              {proposals
+                .filter((p) => p.status === 'pending' && (!p.expiresAt || new Date(p.expiresAt).getTime() > Date.now()))
+                .map((p) => (
+                  <ApprovalCard
+                    key={p.id}
+                    approval={{
+                      id: p.id,
+                      tool: p.tool,
+                      riskLevel: p.riskLevel,
+                      title: p.title,
+                      rationale: p.rationale,
+                      preview: p.preview,
+                      payload: p.payload,
+                      sources: p.sources,
+                      createdAt: p.createdAt,
+                      expiresAt: p.expiresAt,
+                    }}
+                  />
+                ))}
+            </div>
+            <ul className="mt-3 space-y-2.5">
+              {proposals.filter((p) => p.status !== 'pending').map((p) => (
                 <li
                   key={p.id}
                   className="flex items-start justify-between gap-3 rounded-[var(--radius-sm)] border border-border px-3 py-2.5"
@@ -298,10 +338,10 @@ function ProposedActions({
             </ul>
             {pendingCount > 0 && (
               <Link
-                href="/agents"
+                href="/inbox"
                 className="mt-3 inline-block text-2xs text-accent-text hover:underline"
               >
-                Review them in the approval queue →
+                Everything waiting for approval →
               </Link>
             )}
           </>

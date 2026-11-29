@@ -240,4 +240,5 @@ export async function ensureToolsLoaded(): Promise<void> {
   loaded = true;
   await import('./tools/read');
   await import('./tools/write');
+  await import('./tools/mail');
 }

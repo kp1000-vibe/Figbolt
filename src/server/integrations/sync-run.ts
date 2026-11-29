@@ -110,6 +110,9 @@ async function storeEmail(
   // message, and the stored row can be reprocessed later.
   try {
     await ingestEmail(ctx, { emailId: row.id });
+    // What it asks of us, or what we promised in it, as tasks to approve.
+    const { proposeEmailTasks } = await import('../email/propose');
+    await proposeEmailTasks(ctx, row.id);
   } catch (err) {
     console.error(`[sync] extraction failed for email ${row.id}:`, (err as Error).message);
   }

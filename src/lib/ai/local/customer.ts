@@ -50,7 +50,68 @@ const NOT_COMPANY = /^(The|This|That|Our|My|Your|Home|Work|Night|Noon|Lunch|Leas
 
 const GENERIC_SPEAKER = /^(speaker|spk|unknown|participant|guest)\b/i;
 
-export function guessCustomer(utterances: Utterance[]): LocalCustomerGuess {
+/**
+ * A voice memo is one person describing a conversation afterwards, so the
+ * customer appears in the third person: "met Dana Whitfield, the operations
+ * director at Acme Corp". The name must follow a lead-in word, or "Call with
+ * Dana" would make a person called Call.
+ */
+const PERSON = "([A-Z][a-z]+(?:\\s[A-Z][a-z'-]+)?)";
+const NARRATED = new RegExp(
+  `\\b(?:with|met|called|saw|emailed|visited|to|and)\\s+${PERSON}` +
+    `(?:,?\\s+(?:who is\\s+|who's\\s+|is\\s+)?(?:the|their|a|an)\\s+([a-z][a-zA-Z&/ -]{2,50}?))?` +
+    `,?\\s+(?:from|at|of|with)\\s+${COMPANY}`,
+  'g',
+);
+function guessNarrated(utterances: Utterance[]): LocalCustomerGuess {
+  let companyName = '';
+  const people: LocalCustomerGuess['people'] = [];
+  for (const u of utterances) {
+    for (const m of u.text.matchAll(NARRATED)) {
+      const name = m[1]!;
+      const company = m[3]!.replace(/[.,]+$/, '').replace(/\s+(?:of|and|&)$/, '').trim();
+      const first = company.split(/\s/)[0] ?? '';
+      if (NOT_COMPANY.test(name.split(' ')[0]!) || NOT_COMPANY.test(first) || /'s$/.test(first)) continue;
+      if (!companyName) companyName = company;
+      if (company === companyName && !people.some((p) => p.name === name) && people.length < 5) {
+        const title = (m[2] ?? '').trim();
+        people.push({ name, title: title ? title.charAt(0).toUpperCase() + title.slice(1) : '', email: '' });
+      }
+    }
+  }
+
+  const emails = [...new Set(utterances.flatMap((u) => u.text.match(EMAIL) ?? []).map((e) => e.toLowerCase()))];
+  const work = emails.find((e) => !FREE_MAIL.test(e));
+  for (const person of people) {
+    person.email = emails.find((e) => e.startsWith(person.name.split(' ')[0]!.toLowerCase())) ?? '';
+  }
+
+  const found = [companyName, work].filter(Boolean).length + (people.length > 0 ? 1 : 0);
+  return {
+    companyName,
+    companyDomain: work ? work.split('@')[1]! : '',
+    people,
+    dealName: companyName ? `${companyName} opportunity` : '',
+    dealValue: dealValueOf(utterances),
+    confidence: found === 0 ? 0.1 : Math.min(0.75, 0.35 + found * 0.15),
+  };
+}
+
+function dealValueOf(utterances: Utterance[]): number {
+  const money = /\$\s?(\d[\d,]*(?:\.\d+)?)\s?(k|m|thousand|million)?\b/i;
+  for (const u of utterances) {
+    const m = money.exec(u.text);
+    if (!m) continue;
+    const base = Number(m[1]!.replace(/,/g, ''));
+    const unit = (m[2] ?? '').toLowerCase();
+    return Math.round(base * (unit === 'k' || unit === 'thousand' ? 1_000 : unit === 'm' || unit === 'million' ? 1_000_000 : 1));
+  }
+  return 0;
+}
+
+export function guessCustomer(utterances: Utterance[], options: { narrated?: boolean } = {}): LocalCustomerGuess {
+  if (options.narrated) return guessNarrated(utterances);
+
   const theirs = utterances.filter((u) => u.isCustomer !== false);
 
   let companyName = '';
@@ -92,16 +153,7 @@ export function guessCustomer(utterances: Utterance[]): LocalCustomerGuess {
     return { name, title: titleOf(utterances.filter((u) => u.speaker?.trim() === name)), email };
   });
 
-  let dealValue = 0;
-  const money = /\$\s?(\d[\d,]*(?:\.\d+)?)\s?(k|m|thousand|million)?\b/i;
-  for (const u of utterances) {
-    const m = money.exec(u.text);
-    if (!m) continue;
-    const base = Number(m[1]!.replace(/,/g, ''));
-    const unit = (m[2] ?? '').toLowerCase();
-    dealValue = Math.round(base * (unit === 'k' || unit === 'thousand' ? 1_000 : unit === 'm' || unit === 'million' ? 1_000_000 : 1));
-    break;
-  }
+  const dealValue = dealValueOf(utterances);
 
   const found = [companyName, companyDomain].filter(Boolean).length + (people.length > 0 ? 1 : 0);
   return {

@@ -201,7 +201,8 @@ function runTask(task: TaskKind, request: StructuredRequest<unknown>): Record<st
       return summarizeMeeting(request, utterances, evidence);
 
     case 'identify_customer':
-      return guessCustomer(utterances);
+      // A voice memo describes the customer in the third person.
+      return guessCustomer(utterances, { narrated: /^Recording title: Voice memo\b/m.test(request.instruction) });
 
     case 'summarize_account':
     case 'summarize_contact':

@@ -6,13 +6,19 @@ import { Spinner, useToast } from '@/components/ui/feedback';
 import { ActionButtons } from '@/components/ai/action-buttons';
 import { refreshAccountMemoryAction } from '@/app/actions';
 import { Refresh } from '@/components/layout/icons';
+import { VoiceMemoButton } from '@/components/crm/voice-memo';
+import { FindEmailsButton } from './find-emails';
 
 export function AccountHeaderActions({
   accountId,
   accountName,
+  mailbox,
+  canTranscribeAudio,
 }: {
   accountId: string;
   accountName: string;
+  mailbox: React.ComponentProps<typeof FindEmailsButton>['mailbox'];
+  canTranscribeAudio: boolean;
 }) {
   const [pending, setPending] = React.useState(false);
   const { toast } = useToast();
@@ -30,6 +36,13 @@ export function AccountHeaderActions({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      <VoiceMemoButton
+        size="sm"
+        accountId={accountId}
+        accountName={accountName}
+        canTranscribeAudio={canTranscribeAudio}
+      />
+      <FindEmailsButton accountId={accountId} accountName={accountName} mailbox={mailbox} />
       <ActionButtons
         size="sm"
         actions={[

@@ -20,6 +20,9 @@ import { AskInline } from '@/components/ai/ask-inline';
 import { HealthPanel } from '@/components/ai/health-panel';
 import { AccountTabs } from './tabs';
 import { AccountHeaderActions } from './header-actions';
+import { ApprovalCard } from '@/components/ai/approval-card';
+import { ownMailbox, pendingApprovalsForAccount } from '@/server/integrations/mail-search';
+import { transcriptionAvailable } from '@/server/meetings/transcribe';
 import { ArrowUpRight, NavIcon, TrendDown, TrendUp } from '@/components/layout/icons';
 import { money, moneyShort, number, relativeTime, titleCase } from '@/lib/utils';
 
@@ -46,9 +49,11 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
     throw err;
   }
 
-  const [timeline, graph] = await Promise.all([
+  const [timeline, graph, mailbox, waiting] = await Promise.all([
     getAccountTimeline(ctx, id, { limit: 120 }),
     getRelationshipGraph(ctx, id),
+    ownMailbox(ctx),
+    pendingApprovalsForAccount(ctx, id),
   ]);
 
   const { account } = detail;
@@ -108,8 +113,42 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
           </div>
         </div>
 
-        <AccountHeaderActions accountId={account.id} accountName={account.name} />
+        <AccountHeaderActions
+          accountId={account.id}
+          accountName={account.name}
+          mailbox={mailbox}
+          canTranscribeAudio={transcriptionAvailable()}
+        />
       </div>
+
+      {/* ── Changes waiting for a person ──────────────────────────────── */}
+      {waiting.length > 0 && (
+        <section className="mt-5" aria-label="Waiting for your approval">
+          <div className="mb-2.5 flex items-center gap-2">
+            <SectionLabel>Waiting for your approval</SectionLabel>
+            <Badge tone="warning">{waiting.length}</Badge>
+          </div>
+          <div className="space-y-3">
+            {waiting.slice(0, 12).map((approval) => (
+              <ApprovalCard
+                key={approval.id}
+                approval={{
+                  id: approval.id,
+                  tool: approval.tool,
+                  riskLevel: approval.riskLevel,
+                  title: approval.title,
+                  rationale: approval.rationale,
+                  preview: approval.preview,
+                  payload: approval.payload,
+                  sources: approval.sources,
+                  createdAt: approval.createdAt.toISOString(),
+                  expiresAt: approval.expiresAt?.toISOString() ?? null,
+                }}
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* ── Vitals ────────────────────────────────────────────────────── */}
       <Card className="mt-5">

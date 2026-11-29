@@ -303,3 +303,52 @@ export async function dismissMeetingCustomerAction(meetingId: string): Promise<A
     return 'Marked as not a customer conversation.';
   });
 }
+
+/* ── Voice memos ─────────────────────────────────────────────────────────── */
+
+const memoSchema = z.object({
+  text: z.string().trim().min(20, 'Say a little more: that is too short to use.').max(60_000, 'That memo is too long.'),
+  accountId: z.string().max(64).optional(),
+  meetingId: z.string().max(64).optional(),
+});
+
+export type MemoState = ActionState & { accountId?: string | null; proposed?: number };
+
+/**
+ * Save what someone dictated: as a new memo (filed under an account, or left
+ * for Figbolt to work out who it was about) or as the transcript of a meeting.
+ */
+export async function saveVoiceMemoAction(input: z.input<typeof memoSchema>): Promise<MemoState> {
+  const parsed = memoSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'Check the memo.' };
+
+  const ctx = await requireCtx();
+  const limit = await checkRateLimit(`voice-memo-save:${ctx.workspaceId}`, 60, 3600);
+  if (!limit.allowed) return { ok: false, message: 'Too many memos this hour. Try again later.' };
+
+  try {
+    const { saveVoiceMemo } = await import('@/server/meetings/voice-memo');
+    const result = await saveVoiceMemo(ctx, parsed.data);
+
+    revalidatePath('/meetings');
+    revalidatePath(`/meetings/${result.meetingId}`);
+    revalidatePath('/home');
+    revalidatePath('/inbox');
+    if (result.accountId) revalidatePath(`/accounts/${result.accountId}`);
+
+    const waiting =
+      result.proposed > 0
+        ? ` ${result.proposed} change${result.proposed === 1 ? ' is' : 's are'} waiting for your approval.`
+        : '';
+    const message = result.needsCustomer
+      ? 'Saved. Tell Figbolt which customer this was about to file it.'
+      : `Saved and read.${waiting}`;
+
+    return { ok: true, meetingId: result.meetingId, accountId: result.accountId, proposed: result.proposed, message };
+  } catch (err) {
+    if (err instanceof ValidationError) return { ok: false, message: err.message };
+    if (err instanceof AuthorizationError) return { ok: false, message: err.message };
+    console.error('[meetings] voice memo failed:', err);
+    return { ok: false, message: 'Could not save that memo.' };
+  }
+}

@@ -15,6 +15,7 @@ import { s } from '@/lib/ai/providers/structured';
 import type { EvidenceItem } from '@/lib/ai/types';
 import { dispatchTool, ensureToolsLoaded } from '@/lib/agents/dispatch';
 import { ctxAssert, NotFoundError, scope, scoped, ValidationError, type Ctx } from '../context';
+import { autoProposeMeetingActions } from './propose';
 import { record } from '../audit';
 import { attachMeetingToAccount, detachMeetingFromAccount } from '../memory/ingest';
 
@@ -173,6 +174,7 @@ export async function linkMeetingCustomer(ctx: Ctx, meetingId: string, accountId
   if (meeting.accountId && meeting.accountId !== accountId) await detach(ctx, meeting);
   await attachMeetingToAccount(ctx, meetingId, { accountId, opportunityId: await soleOpenDeal(ctx, accountId) });
   await markSuggestion(ctx, meetingId, 'linked');
+  await autoProposeMeetingActions(ctx, meetingId);
   await record(ctx, {
     action: 'meeting.customer_linked',
     resourceType: 'meeting',
@@ -235,6 +237,7 @@ export async function createMeetingCustomer(
   if (meeting.accountId) await detach(ctx, meeting);
   await attachMeetingToAccount(ctx, meetingId, { accountId: account, opportunityId });
   await markSuggestion(ctx, meetingId, 'linked');
+  await autoProposeMeetingActions(ctx, meetingId);
   return { accountId: account, contactIds, opportunityId };
 }
 

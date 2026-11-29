@@ -5,6 +5,9 @@ import { PageShell } from '@/components/layout/app-shell';
 import { Badge, Card, CardBody, EmptyState, PageHeader } from '@/components/ui/primitives';
 import { MeetingFilters } from './filters';
 import { ScheduleMeetingButton } from './schedule-form';
+import { VoiceMemoButton } from '@/components/crm/voice-memo';
+import { accountChoices } from '@/server/meetings/customer';
+import { transcriptionAvailable } from '@/server/meetings/transcribe';
 import { NavIcon } from '@/components/layout/icons';
 import { number, shortDate, timeOfDay } from '@/lib/utils';
 
@@ -18,9 +21,10 @@ export default async function MeetingsPage({
   const params = await searchParams;
   const ctx = await requireCtx();
 
-  const [meetings, counts] = await Promise.all([
+  const [meetings, counts, choices] = await Promise.all([
     listMeetings(ctx, { query: params['q'], bucket: params['bucket'], limit: 100 }),
     meetingCounts(ctx),
+    accountChoices(ctx),
   ]);
 
   return (
@@ -28,7 +32,12 @@ export default async function MeetingsPage({
       <PageHeader
         title="Meetings"
         description={`${number(counts.total)} recorded · ${number(counts.past)} with intelligence extracted from the transcript`}
-        actions={<ScheduleMeetingButton />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <VoiceMemoButton accounts={choices} canTranscribeAudio={transcriptionAvailable()} />
+            <ScheduleMeetingButton />
+          </div>
+        }
       />
 
       <div className="mt-5">

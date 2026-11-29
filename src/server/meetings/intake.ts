@@ -203,6 +203,10 @@ export async function intakeTranscript(
     console.error(`[intake] customer identification failed for ${meetingId}:`, (err as Error).message);
   }
 
+  // Turn what was agreed into changes waiting for one-click approval.
+  const { autoProposeMeetingActions } = await import('./propose');
+  await autoProposeMeetingActions(ctx, meetingId);
+
   return {
     meetingId,
     transcriptId: row!.id,

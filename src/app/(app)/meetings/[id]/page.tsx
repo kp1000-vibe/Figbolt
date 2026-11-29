@@ -274,6 +274,7 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
             transcriptionStatus={meeting.transcriptionStatus}
             transcriptionError={meeting.transcriptionError}
             transcriptionAvailable={canAutoTranscribe}
+            hasRecording={Boolean(meeting.recordingUrl)}
             platformLabel={(() => {
               const p = detectPlatform(meeting.meetingUrl);
               return p ? PLATFORM_LABEL[p] : null;
@@ -287,6 +288,11 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
               rationale: p.rationale,
               status: p.status,
               riskLevel: p.riskLevel,
+              preview: p.preview,
+              payload: p.payload,
+              sources: p.sources ?? [],
+              createdAt: p.createdAt.toISOString(),
+              expiresAt: p.expiresAt?.toISOString() ?? null,
             }))}
           />
 

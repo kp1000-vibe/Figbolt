@@ -4,6 +4,7 @@ import { freshAccessToken } from '../oauth';
 import type { CalendarConnector, MailConnector } from '../providers';
 import { GmailConnector } from './gmail';
 import { GoogleCalendarConnector } from './google-calendar';
+import { OutlookMailConnector } from './outlook-mail';
 
 /**
  * Connector registry.
@@ -25,7 +26,7 @@ export type ResolvedConnector =
   | { kind: 'calendar'; connector: CalendarConnector };
 
 /** Providers with a working sync adapter, for the UI and for tests. */
-export const SYNCABLE: readonly IntegrationProvider[] = ['gmail', 'google_calendar'];
+export const SYNCABLE: readonly IntegrationProvider[] = ['gmail', 'google_calendar', 'outlook_mail'];
 
 /**
  * Providers that genuinely work but not through the sync path.
@@ -94,6 +95,8 @@ export async function resolveConnector(
         // message would look inbound and the direction data would be useless.
         connector: new GmailConnector(accessToken, accountLabel ?? ''),
       };
+    case 'outlook_mail':
+      return { kind: 'mail', connector: new OutlookMailConnector(accessToken, accountLabel ?? '') };
     case 'google_calendar':
       return { kind: 'calendar', connector: new GoogleCalendarConnector(accessToken) };
     default:
@@ -101,4 +104,4 @@ export async function resolveConnector(
   }
 }
 
-export { GmailConnector, GoogleCalendarConnector };
+export { GmailConnector, GoogleCalendarConnector, OutlookMailConnector };

@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import type { ApprovalPreview, RiskLevel, SourceRef } from '@/db/schema';
-import { Badge, Button, Card, Input, Textarea } from '@/components/ui/primitives';
+import { Badge, Button, Card, Input, Select, Textarea } from '@/components/ui/primitives';
 import { Modal, Spinner, useToast } from '@/components/ui/feedback';
 import { CitationList } from './citation';
 import { AlertTriangle, Mail, Shield, Sliders } from '@/components/layout/icons';
@@ -143,10 +143,10 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
             disabled={pending !== null}
           >
             {pending === 'approve' && <Spinner className="size-3" />}
-            Approve &amp; run
+            {approval.tool === 'send_email' ? 'Approve & send' : 'Approve & run'}
           </Button>
 
-          {approval.preview?.kind === 'email' && (
+          {(approval.preview?.kind === 'email' || canEdit(approval.tool)) && (
             <Button variant="secondary" size="sm" onClick={() => setEditing(true)} disabled={pending !== null}>
               <Sliders />
               Edit first
@@ -169,8 +169,22 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
         </div>
       </Card>
 
+      {editing && approval.preview?.kind !== 'email' && canEdit(approval.tool) && (
+        <EditPayloadModal
+          tool={approval.tool}
+          title={approval.title}
+          payload={approval.payload}
+          onClose={() => setEditing(false)}
+          onSubmit={(edited) => {
+            setEditing(false);
+            void decide('approve', edited);
+          }}
+        />
+      )}
+
       {editing && approval.preview?.kind === 'email' && (
         <EditEmailModal
+          sends={approval.tool === 'send_email'}
           preview={approval.preview}
           payload={approval.payload}
           onClose={() => setEditing(false)}
@@ -277,11 +291,13 @@ function PreviewBody({
 }
 
 function EditEmailModal({
+  sends,
   preview,
   payload,
   onClose,
   onSubmit,
 }: {
+  sends: boolean;
   preview: Extract<ApprovalPreview, { kind: 'email' }>;
   payload: Record<string, unknown>;
   onClose: () => void;
@@ -316,7 +332,7 @@ function EditEmailModal({
             }
             disabled={!subject.trim() || body.trim().length < 10}
           >
-            Approve &amp; send edited
+            {sends ? 'Approve & send edited' : 'Approve & save draft'}
           </Button>
         </>
       }
@@ -339,6 +355,205 @@ function EditEmailModal({
             className="font-mono text-xs leading-relaxed"
           />
         </div>
+      </div>
+    </Modal>
+  );
+}
+
+/* ── Editing a proposed change ────────────────────────────────────────────── */
+
+type FieldSpec = {
+  key: string;
+  label: string;
+  kind: 'text' | 'long' | 'number' | 'choice';
+  options?: string[];
+  required?: boolean;
+};
+
+/** What a person may reword before approving, per tool. Where it lands is fixed. */
+const EDITABLE: Record<string, FieldSpec[]> = {
+  add_note: [{ key: 'body', label: 'Note', kind: 'long', required: true }],
+  create_task: [
+    { key: 'title', label: 'Task', kind: 'text', required: true },
+    { key: 'description', label: 'Details', kind: 'long' },
+    { key: 'dueInDays', label: 'Due in (days)', kind: 'number' },
+    { key: 'priority', label: 'Priority', kind: 'choice', options: ['low', 'normal', 'high', 'urgent'] },
+  ],
+  create_contact: [
+    { key: 'firstName', label: 'First name', kind: 'text', required: true },
+    { key: 'lastName', label: 'Last name', kind: 'text' },
+    { key: 'email', label: 'Email', kind: 'text' },
+    { key: 'title', label: 'Job title', kind: 'text' },
+  ],
+  create_account: [
+    { key: 'name', label: 'Company', kind: 'text', required: true },
+    { key: 'domain', label: 'Website domain', kind: 'text' },
+  ],
+  create_opportunity: [
+    { key: 'name', label: 'Deal', kind: 'text', required: true },
+    { key: 'value', label: 'Value', kind: 'number' },
+  ],
+};
+
+function canEdit(tool: string): boolean {
+  return tool in EDITABLE || tool === 'update_record' || tool === 'log_emails';
+}
+
+type FoundEmail = { externalId: string; subject: string; fromName?: string | null; fromEmail: string; sentAt: string; direction: string };
+
+function EditPayloadModal({
+  tool,
+  title,
+  payload,
+  onClose,
+  onSubmit,
+}: {
+  tool: string;
+  title: string;
+  payload: Record<string, unknown>;
+  onClose: () => void;
+  onSubmit: (edited: Record<string, unknown>) => void;
+}) {
+  const fields = EDITABLE[tool] ?? [];
+  const [values, setValues] = React.useState<Record<string, string>>(() =>
+    Object.fromEntries(fields.map((f) => [f.key, payload[f.key] == null ? '' : String(payload[f.key])])),
+  );
+
+  const updates = (tool === 'update_record' ? (payload['updates'] as { field: string; value: string }[]) : null) ?? [];
+  const [updateValues, setUpdateValues] = React.useState<string[]>(() => updates.map((u) => u.value));
+
+  const found = (tool === 'log_emails' ? (payload['emails'] as FoundEmail[]) : null) ?? [];
+  const [kept, setKept] = React.useState<Set<string>>(() => new Set(found.map((e) => e.externalId)));
+
+  const missing = fields.some((f) => f.required && !values[f.key]?.trim());
+  const blocked =
+    missing || (tool === 'log_emails' && kept.size === 0) || (tool === 'update_record' && updateValues.some((v) => !v.trim()));
+
+  const submit = () => {
+    if (tool === 'log_emails') {
+      onSubmit({ ...payload, emails: found.filter((e) => kept.has(e.externalId)) });
+      return;
+    }
+    if (tool === 'update_record') {
+      onSubmit({ ...payload, updates: updates.map((u, i) => ({ ...u, value: updateValues[i] ?? u.value })) });
+      return;
+    }
+    const edited: Record<string, unknown> = { ...payload };
+    for (const field of fields) {
+      const raw = (values[field.key] ?? '').trim();
+      if (raw === '') {
+        // An emptied optional field is left out rather than sent blank.
+        if (!field.required) delete edited[field.key];
+        continue;
+      }
+      edited[field.key] = field.kind === 'number' ? Number(raw) : raw;
+    }
+    onSubmit(edited);
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Edit before approving"
+      description={`${title}. Your version replaces the proposal, and is exactly what gets saved.`}
+      size="lg"
+      footer={
+        <>
+          <Button variant="ghost" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" size="sm" onClick={submit} disabled={blocked}>
+            Approve edited
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {fields.map((field) => (
+          <div key={field.key}>
+            <label className="mb-1.5 block text-xs font-medium text-text-muted" htmlFor={`edit-${field.key}`}>
+              {field.label}
+            </label>
+            {field.kind === 'long' ? (
+              <Textarea
+                id={`edit-${field.key}`}
+                rows={field.key === 'body' ? 12 : 4}
+                value={values[field.key] ?? ''}
+                onChange={(e) => setValues((v) => ({ ...v, [field.key]: e.target.value }))}
+              />
+            ) : field.kind === 'choice' ? (
+              <Select
+                id={`edit-${field.key}`}
+                value={values[field.key] ?? ''}
+                onChange={(e) => setValues((v) => ({ ...v, [field.key]: e.target.value }))}
+              >
+                {(field.options ?? []).map((option) => (
+                  <option key={option} value={option}>
+                    {titleCase(option)}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <Input
+                id={`edit-${field.key}`}
+                type={field.kind === 'number' ? 'number' : 'text'}
+                min={field.kind === 'number' ? 0 : undefined}
+                value={values[field.key] ?? ''}
+                onChange={(e) => setValues((v) => ({ ...v, [field.key]: e.target.value }))}
+              />
+            )}
+          </div>
+        ))}
+
+        {updates.map((update, i) => (
+          <div key={update.field}>
+            <label className="mb-1.5 block text-xs font-medium text-text-muted" htmlFor={`edit-update-${i}`}>
+              {titleCase(update.field.replace(/([a-z])([A-Z])/g, '$1 $2'))}
+            </label>
+            <Input
+              id={`edit-update-${i}`}
+              value={updateValues[i] ?? ''}
+              onChange={(e) => setUpdateValues((v) => v.map((old, j) => (j === i ? e.target.value : old)))}
+            />
+          </div>
+        ))}
+
+        {found.length > 0 && (
+          <fieldset>
+            <legend className="mb-2 text-xs font-medium text-text-muted">
+              Untick any email that should not be filed ({kept.size} of {found.length} selected)
+            </legend>
+            <ul className="max-h-80 space-y-1.5 overflow-y-auto">
+              {found.map((email) => (
+                <li key={email.externalId}>
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-[var(--radius-sm)] border border-border px-3 py-2 text-xs hover:bg-bg-subtle">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={kept.has(email.externalId)}
+                      onChange={(e) =>
+                        setKept((prev) => {
+                          const next = new Set(prev);
+                          if (e.target.checked) next.add(email.externalId);
+                          else next.delete(email.externalId);
+                          return next;
+                        })
+                      }
+                    />
+                    <span className="min-w-0">
+                      <span className="block font-medium text-text">{email.subject}</span>
+                      <span className="block text-2xs text-text-subtle">
+                        {email.sentAt.slice(0, 10)} · {email.direction === 'inbound' ? 'from' : 'sent by'}{' '}
+                        {email.fromName ?? email.fromEmail}
+                      </span>
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </fieldset>
+        )}
       </div>
     </Modal>
   );

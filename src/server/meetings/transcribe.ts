@@ -52,11 +52,16 @@ export interface TranscriptionProvider {
   /** False when no audio is actually processed. */
   readonly transcribes: boolean;
   transcribe(recordingUrl: string): Promise<{ utterances: RawUtterance[]; durationSeconds: number | null; language: string }>;
+  /** The same, for audio handed over directly (a voice memo) rather than by link. */
+  transcribeAudio(audio: Blob): Promise<{ utterances: RawUtterance[]; durationSeconds: number | null; language: string }>;
 }
 
 class DisabledTranscriptionProvider implements TranscriptionProvider {
   readonly name = 'none';
   readonly transcribes = false;
+  async transcribeAudio(): Promise<never> {
+    return this.transcribe();
+  }
   async transcribe(): Promise<never> {
     throw new ValidationError(
       'Automatic transcription is off. Run a local Whisper server and set ' +
@@ -71,15 +76,23 @@ class DeepgramProvider implements TranscriptionProvider {
   readonly transcribes = true;
   constructor(private readonly apiKey: string) {}
 
-  async transcribe(recordingUrl: string) {
+  transcribe(recordingUrl: string) {
+    return this.listen('application/json', JSON.stringify({ url: recordingUrl }));
+  }
+
+  transcribeAudio(audio: Blob) {
+    return this.listen(audio.type || 'audio/webm', audio);
+  }
+
+  private async listen(contentType: string, body: string | Blob) {
     // diarize splits speakers; utterances groups the words back into turns,
     // which is what makes a transcript readable rather than a wall of tokens.
     const res = await fetch(
       'https://api.deepgram.com/v1/listen?model=nova-2&diarize=true&utterances=true&punctuate=true&smart_format=true',
       {
         method: 'POST',
-        headers: { authorization: `Token ${this.apiKey}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ url: recordingUrl }),
+        headers: { authorization: `Token ${this.apiKey}`, 'content-type': contentType },
+        body,
         signal: AbortSignal.timeout(300_000),
       },
     );
@@ -141,9 +154,14 @@ class WhisperApiProvider implements TranscriptionProvider {
   async transcribe(recordingUrl: string) {
     const audio = await fetch(recordingUrl, { signal: AbortSignal.timeout(120_000) });
     if (!audio.ok) throw new Error(`Could not fetch the recording: ${audio.status}`);
+    return this.transcribeAudio(new Blob([await audio.arrayBuffer()]), 'recording.mp4');
+  }
 
+  async transcribeAudio(audio: Blob, filename?: string) {
+    // Whisper picks the decoder from the file extension.
+    const ext = /mp4|m4a|aac/.test(audio.type) ? 'mp4' : /ogg/.test(audio.type) ? 'ogg' : /wav/.test(audio.type) ? 'wav' : 'webm';
     const form = new FormData();
-    form.append('file', new Blob([await audio.arrayBuffer()]), 'recording.mp4');
+    form.append('file', audio, filename ?? `memo.${ext}`);
     form.append('model', this.model);
     form.append('response_format', 'verbose_json');
 
@@ -235,6 +253,18 @@ export function transcriptionAvailable(): boolean {
 }
 
 /**
+ * Words from a clip recorded in the browser. The audio is passed straight to
+ * the transcription provider and is not kept: the text is the record.
+ */
+export async function transcribeAudioClip(audio: Blob): Promise<{ text: string; durationSeconds: number | null }> {
+  const raw = await getTranscriptionProvider().transcribeAudio(audio);
+  return {
+    text: raw.utterances.map((u) => u.text).join(' ').replace(/\s+/g, ' ').trim(),
+    durationSeconds: raw.durationSeconds,
+  };
+}
+
+/**
  * Transcribe a meeting's recording, then hand off to extraction.
  *
  * Marks the meeting `pending` before the provider call so a job that dies
@@ -318,6 +348,8 @@ export async function transcribeMeeting(ctx: Ctx, meetingId: string): Promise<Tr
   // Extraction reads the transcript we just wrote and fills in the summary.
   const { ingestMeeting } = await import('../memory/ingest');
   await ingestMeeting(ctx, meetingId);
+  const { autoProposeMeetingActions } = await import('./propose');
+  await autoProposeMeetingActions(ctx, meetingId);
 
   return {
     transcriptId: row!.id,
@@ -473,6 +505,8 @@ export async function importTranscript(
 
   const { ingestMeeting } = await import('../memory/ingest');
   await ingestMeeting(ctx, meetingId);
+  const { autoProposeMeetingActions } = await import('./propose');
+  await autoProposeMeetingActions(ctx, meetingId);
 
   return {
     transcriptId: row!.id,

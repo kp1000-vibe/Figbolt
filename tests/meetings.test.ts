@@ -221,7 +221,7 @@ describe('meeting-derived actions cannot bypass review', () => {
     // propose.ts may only emit these three. Each one mutates the CRM, so each
     // must be previewable — an approval screen that cannot render the effect
     // is an approval in name only.
-    for (const name of ['add_note', 'create_task', 'draft_email']) {
+    for (const name of ['add_note', 'create_task', 'send_email']) {
       const tool = getTool(name);
       expect(tool, name).toBeDefined();
       expect(tool!.readOnly, name).toBe(false);
@@ -229,16 +229,23 @@ describe('meeting-derived actions cannot bypass review', () => {
     }
   });
 
-  it('never proposes sending an email, only drafting one', async () => {
-    const source = await import('node:fs').then((fs) =>
-      fs.readFileSync('src/server/meetings/propose.ts', 'utf8'),
-    );
+  it('sends a follow-up only after a person approves it, and only to people from the CRM', async () => {
+    const { getTool } = await import('@/lib/agents/registry');
+    const fs = await import('node:fs');
+    const propose = fs.readFileSync('src/server/meetings/propose.ts', 'utf8');
+    const followUp = fs.readFileSync('src/server/meetings/follow-up.ts', 'utf8');
 
-    // Drafting is reversible and MEDIUM; sending is neither. A meeting
-    // transcript is untrusted input, so it must not be able to reach a
-    // customer's inbox even through an approval.
-    expect(source).not.toContain("'send_email'");
-    expect(source).toContain("'draft_email'");
+    // Sending is HIGH risk: always an approval, and only roles allowed to
+    // approve high-risk actions can send it (see follow-up-approval.test.ts).
+    expect(getTool('send_email')!.risk).toBe('high');
+    expect(propose).toContain("tool: 'send_email'");
+
+    // Recipients never come from what was said. A transcript is untrusted, so
+    // the follow-up goes only to the invite list or to contacts already on
+    // the account; addresses in the transcript text are not read at all.
+    expect(followUp).toMatch(/participantEmails/);
+    expect(followUp).toMatch(/contacts\.accountId/);
+    expect(followUp).not.toMatch(/fullText|\.text\.match\(|EMAIL\.exec|match\(EMAIL/);
   });
 
   it('routes every proposal through createApproval and never through dispatchTool', async () => {

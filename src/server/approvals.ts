@@ -186,6 +186,12 @@ export async function decideApproval(ctx: Ctx, input: DecideInput): Promise<Deci
   /* Approved — execute the stored payload, not anything supplied now. */
   const payload = input.editedPayload ?? approval.payload;
 
+  // An edit is checked before the approval is used up, so a typo in an edited
+  // field can be corrected rather than leaving a request approved but not run.
+  if (input.editedPayload) {
+    await assertEditAllowed(approval.tool, approval.payload, input.editedPayload);
+  }
+
   const [approvedRow] = await ctx.db
     .update(approvals)
     .set({
@@ -276,6 +282,53 @@ export async function decideApproval(ctx: Ctx, input: DecideInput): Promise<Deci
     .where(eq(approvals.id, approval.id));
 
   return { approval: approvedRow!, executed: false, error: errorMessage };
+}
+
+/**
+ * What an approver may change.
+ *
+ * Editing is for the content of a proposal: the wording of a note, a contact's
+ * title, which of the found emails to file. It is not a way to point the
+ * action at a different record, so the fields that say *where* the change
+ * lands must come back exactly as they were proposed. The edited payload must
+ * also still satisfy the tool's own schema.
+ */
+const LOCKED_FIELDS = ['accountId', 'opportunityId', 'contactId', 'subjectType', 'subjectId', 'recordType', 'recordId', 'provider'];
+
+async function assertEditAllowed(
+  toolName: string,
+  original: Record<string, unknown>,
+  edited: Record<string, unknown>,
+): Promise<void> {
+  const { ensureToolsLoaded } = await import('@/lib/agents/dispatch');
+  const { getTool } = await import('@/lib/agents/registry');
+  await ensureToolsLoaded();
+
+  const tool = getTool(toolName);
+  if (!tool) throw new ValidationError('That action is no longer available.');
+
+  for (const field of LOCKED_FIELDS) {
+    if (JSON.stringify(original[field] ?? null) !== JSON.stringify(edited[field] ?? null)) {
+      throw new ValidationError('An edit cannot move this change to a different record. Discard it and start again.');
+    }
+  }
+
+  // Filing emails: the approver may drop messages, never add or rewrite them.
+  if (toolName === 'log_emails') {
+    const proposed = new Set(((original['emails'] as unknown[]) ?? []).map((e) => JSON.stringify(e)));
+    const kept = (edited['emails'] as unknown[]) ?? [];
+    if (!Array.isArray(kept) || kept.some((e) => !proposed.has(JSON.stringify(e)))) {
+      throw new ValidationError('Only emails that were found can be filed.');
+    }
+  }
+
+  const parsed = tool.input.safeParse(edited);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new ValidationError(
+      `That edit cannot be saved: ${issue?.path.join('.') || 'input'} ${issue?.message ?? 'is not valid'}.`,
+    );
+  }
 }
 
 async function resolveNotification(ctx: Ctx, approvalId: string): Promise<void> {

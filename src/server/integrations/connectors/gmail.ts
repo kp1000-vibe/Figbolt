@@ -71,6 +71,25 @@ export class GmailConnector implements MailConnector {
     return { items, nextCursor: ids.nextCursor, hasMore: ids.hasMore };
   }
 
+  async search(query: string, limit: number): Promise<SyncedEmail[]> {
+    const url = new URL(`${API}/messages`);
+    url.searchParams.set('maxResults', String(Math.min(limit, 25)));
+    url.searchParams.set('q', `${query} -in:chats -in:spam -in:trash`);
+
+    const res = await this.fetch(url);
+    if (!res.ok) throw new Error(`Gmail search failed: ${res.status}`);
+    const json = (await res.json()) as { messages?: { id?: string }[] };
+
+    const items: SyncedEmail[] = [];
+    for (const { id } of json.messages ?? []) {
+      if (!id) continue;
+      const message = await this.get(id);
+      const mapped = message && this.toSyncedEmail(message);
+      if (mapped) items.push(mapped);
+    }
+    return items.sort((a, b) => b.sentAt.getTime() - a.sentAt.getTime());
+  }
+
   /* ── Listing ───────────────────────────────────────────────────────────── */
 
   private async listIds(

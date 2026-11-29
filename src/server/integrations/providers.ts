@@ -102,7 +102,8 @@ const LEVELS: Partial<Record<IntegrationProvider, ProviderLevel>> = {
   plaud: 'adapter',
   vapi: 'adapter',
   google_drive: 'oauth',
-  outlook_mail: 'oauth',
+  // Sync and search through Microsoft Graph: ./connectors/outlook-mail.ts.
+  outlook_mail: 'adapter',
   outlook_calendar: 'oauth',
   onedrive: 'oauth',
   // Transcript import in server/meetings/platforms; Zoom also creates links.
@@ -128,6 +129,7 @@ export const PROVIDERS: ProviderSpec[] = [
     description: 'Sync customer email so Figbolt can resolve threads to accounts and extract commitments.',
     capabilities: [
       'Incremental sync via historyId',
+      'Search a mailbox for one customer, with changes held for approval',
       'Thread preservation with RFC-5322 Message-ID',
       'Contact and account resolution by address and domain',
       'Commitment, objection and product-signal extraction',
@@ -167,8 +169,13 @@ export const PROVIDERS: ProviderSpec[] = [
     name: 'Outlook Mail',
     vendor: 'Microsoft',
     kind: 'mail',
-    description: 'Sync customer email from Microsoft 365 mailboxes.',
-    capabilities: ['Delta query sync', 'Thread preservation', 'Extraction pipeline'],
+    description: 'Sync customer email from Outlook and Microsoft 365 mailboxes, and search it for a customer.',
+    capabilities: [
+      'Incremental sync of new mail',
+      'Search a mailbox for one customer, with changes held for approval',
+      'Contact and account resolution by address and domain',
+      'Commitment, objection and product-signal extraction',
+    ],
     scopes: ['Mail.Read', 'User.Read', 'offline_access'],
     requiredEnv: ['MICROSOFT_OAUTH_CLIENT_ID', 'MICROSOFT_OAUTH_CLIENT_SECRET'],
     perUser: true,
@@ -920,6 +927,8 @@ export interface MailConnector {
   readonly provider: IntegrationProvider;
   readonly mode: 'live' | 'demo';
   pull(cursor: SyncCursor, limit: number): Promise<SyncResult<SyncedEmail>>;
+  /** Messages matching a search, newest first. Read-only; stores nothing. */
+  search(query: string, limit: number): Promise<SyncedEmail[]>;
 }
 
 export interface CalendarConnector {
