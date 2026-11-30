@@ -57,6 +57,12 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
   const proposals = await pendingActionsForMeeting(ctx, meeting.id);
   const canAutoTranscribe = transcriptionAvailable();
   const intel = meeting.intelligence;
+  const capped = await (async () => {
+    if (intel || !transcript || meeting.processedAt) return null;
+    const { allowanceFor } = await import('@/server/billing/allowance');
+    const a = await allowanceFor(ctx, 'conversations');
+    return a.limited && !a.allowed ? a : null;
+  })();
   const durationMinutes = meeting.endsAt
     ? Math.round((meeting.endsAt.getTime() - meeting.startsAt.getTime()) / 60_000)
     : null;
@@ -241,11 +247,13 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
           ) : (
             <EmptyState
               icon={<AlertTriangle />}
-              title="No intelligence extracted yet"
+              title={capped ? 'Free monthly limit reached' : 'No intelligence extracted yet'}
               description={
-                transcript
-                  ? 'The transcript is stored but has not been processed. Use "Reprocess" above to run the memory engine over it.'
-                  : 'Meeting intelligence requires a transcript. Connect a meeting provider in Integrations to capture them.'
+                capped
+                  ? `The transcript is saved, but this month's free allowance of ${capped.limit} conversations read by AI is used up. Upgrade in Settings › Billing, or it is read when the allowance resets on the 1st.`
+                  : transcript
+                    ? 'The transcript is stored but has not been processed. Use "Reprocess" above to run the memory engine over it.'
+                    : 'Meeting intelligence requires a transcript. Connect a meeting provider in Integrations to capture them.'
               }
             />
           )}

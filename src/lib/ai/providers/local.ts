@@ -126,6 +126,17 @@ export class LocalModel implements LanguageModel {
 /* ── Task dispatch ────────────────────────────────────────────────────────── */
 
 function runTask(task: TaskKind, request: StructuredRequest<unknown>): Record<string, unknown> {
+  if (task === 'extract_knowledge') {
+    // The four extractions together, as the hosted models now do them.
+    const parts = (['extract_commitments', 'extract_objections', 'extract_product_signals', 'extract_facts'] as const).map(
+      (t) => runTask(t, request),
+    );
+    const confidences = parts.map((p) => Number(p['confidence'] ?? 0));
+    return {
+      ...Object.assign({}, ...parts),
+      confidence: confidences.reduce((a, b) => a + b, 0) / confidences.length,
+    };
+  }
   const evidence = request.evidence ?? [];
   const utterances = toUtterances(evidence);
 

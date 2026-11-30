@@ -81,7 +81,8 @@ const PROFILES: { match: RegExp; strength: Strength; criteria: string }[] = [
 ];
 
 /** The default Claude line-up, smallest first; the Opus slot follows ANTHROPIC_MODEL. */
-const DEFAULT_CLAUDE = ['claude-haiku-4-5-20251001', 'claude-sonnet-5-5'] as const;
+// Haiku 5.5 is a tenth of Haiku 4.5's price ($0.10 / $0.50 per million tokens).
+const DEFAULT_CLAUDE = ['claude-haiku-5-5', 'claude-sonnet-5-5'] as const;
 
 export function inferProvider(modelId: string): Provider | null {
   const id = modelId.trim().toLowerCase();

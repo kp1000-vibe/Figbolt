@@ -72,7 +72,7 @@ const schema = z.object({
    */
   JEV_CUSTOMER_CONTENT: bool(false),
   /**
-   * The models Jev chooses between, comma-separated: `claude-haiku-4-5-20251001,
+   * The models Jev chooses between, comma-separated: `claude-haiku-5-5,
    * gpt-4.1,gemini-2.5-pro`, or `provider:model` to be explicit. Unset, the
    * catalogue is Claude Haiku, Sonnet and Opus plus OPENAI_MODEL and
    * GOOGLE_MODEL. Either way a model is only offered when its provider's key

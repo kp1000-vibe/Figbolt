@@ -4,6 +4,7 @@ import { Badge, Card, CardBody, CardHeader, CardTitle } from '@/components/ui/pr
 import { PLANS } from '@/lib/billing/plans';
 import { shortDate } from '@/lib/utils';
 import { ManageBilling, PlanPicker, SeatSync } from './billing-client';
+import { aiUsageThisMonth, freeLimits, onFreeAllowance } from '@/server/billing/allowance';
 
 export const metadata = { title: 'Billing' };
 
@@ -16,7 +17,9 @@ export default async function BillingPage({
   ctxAssert(ctx, 'workspace:manage');
   const params = await searchParams;
 
-  const [state, prices] = await Promise.all([getBillingState(ctx), displayPrices()]);
+  const [state, prices, free, usage] = await Promise.all([getBillingState(ctx), displayPrices(), onFreeAllowance(ctx), aiUsageThisMonth(ctx)]);
+  const limits = freeLimits();
+  const meter = free ? <UsageMeter usage={usage} limits={limits} /> : null;
 
   if (!state.enabled) {
     return (
@@ -28,8 +31,9 @@ export default async function BillingPage({
           <p className="text-sm text-text-muted text-pretty">
             {ctx.session.workspace.isDemo
               ? 'This is a demo workspace, so it is never billed.'
-              : 'Billing is not switched on for Figbolt yet. Everything is available, free.'}
+              : 'Billing is not switched on for Figbolt yet. Everything is available, free, within the monthly allowance below.'}
           </p>
+          {meter}
         </CardBody>
       </Card>
     );
@@ -57,6 +61,7 @@ export default async function BillingPage({
         </CardHeader>
         <CardBody className="space-y-3 pt-0">
           <p className="text-sm text-text text-pretty">{summary(state)}</p>
+          {meter}
           {state.status === 'past_due' && (
             <p className="text-xs text-warning-text text-pretty">
               Your last payment did not go through. Update your card in Manage billing to keep Figbolt running.
@@ -115,4 +120,53 @@ function summary(state: Awaited<ReturnType<typeof getBillingState>>): string {
     default:
       return '';
   }
+}
+
+/** How much of the free monthly AI allowance is used. */
+function UsageMeter({
+  usage,
+  limits,
+}: {
+  usage: { conversations: number; emails: number };
+  limits: { conversations: number; emails: number };
+}) {
+  const rows = (
+    [
+      ['Conversations read by AI', usage.conversations, limits.conversations],
+      ['Emails read by AI', usage.emails, limits.emails],
+    ] as const
+  ).filter(([, , limit]) => limit > 0);
+  if (rows.length === 0) return null;
+  return (
+    <div className="space-y-2.5 rounded-[var(--radius-md)] border border-border px-3 py-2.5">
+      <p className="text-2xs font-medium tracking-wide text-text-subtle uppercase">Free allowance this month</p>
+      {rows.map(([label, used, limit]) => {
+        const pct = Math.min(100, Math.round((used / limit) * 100));
+        return (
+          <div key={label}>
+            <div className="flex items-baseline justify-between text-xs">
+              <span className="text-text">{label}</span>
+              <span className={used >= limit ? 'font-medium text-danger-text' : 'text-text-muted'}>
+                {Math.min(used, limit)} of {limit}
+              </span>
+            </div>
+            <div
+              className="mt-1 h-1.5 overflow-hidden rounded-full bg-bg-muted"
+              role="progressbar"
+              aria-label={label}
+              aria-valuenow={Math.min(used, limit)}
+              aria-valuemin={0}
+              aria-valuemax={limit}
+            >
+              <div className={`h-full rounded-full ${used >= limit ? 'bg-danger' : 'bg-accent'}`} style={{ width: `${pct}%` }} />
+            </div>
+          </div>
+        );
+      })}
+      <p className="text-2xs text-text-subtle text-pretty">
+        Past the allowance, conversations and emails are still saved and searchable; the AI reads them once you upgrade or
+        when the allowance resets on the 1st.
+      </p>
+    </div>
+  );
 }

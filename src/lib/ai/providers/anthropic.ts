@@ -36,7 +36,7 @@ export function normalizeAnthropicModelId(id: string): string {
  * (`any` / `tool`) and `temperature`. Hard-coding which model refuses what
  * would go stale with every release; asking the API once does not.
  */
-type Refusable = 'forced_tool_choice' | 'temperature';
+type Refusable = 'forced_tool_choice' | 'temperature' | 'effort';
 const REFUSED = new Map<string, Set<Refusable>>();
 
 function refuses(model: string, option: Refusable): boolean {
@@ -54,7 +54,16 @@ export function refusedOption(status: number, text: string): Refusable | null {
   if (status !== 400) return null;
   if (/tool_choice/i.test(text) && /not supported/i.test(text)) return 'forced_tool_choice';
   if (/`?temperature`?/i.test(text) && /(deprecated|not supported|unsupported)/i.test(text)) return 'temperature';
+  if (/effort/i.test(text) && /(not supported|unsupported|not allowed|extra inputs|invalid)/i.test(text)) return 'effort';
   return null;
+}
+
+/**
+ * Models that take an effort setting. Older ones reject the field, so it is
+ * only sent where it is known to work (and a refusal is still learned).
+ */
+export function takesEffort(model: string): boolean {
+  return /^claude-(opus-(4-[5-9]|5)|sonnet-(4-6|5)|haiku-5|fable|mythos)/.test(model);
 }
 
 /** Test hook: forget what was learned, so each test starts from a clean model. */
@@ -99,6 +108,9 @@ export class AnthropicModel implements LanguageModel {
       model: this.id,
       max_tokens: request.maxTokens ?? 4096,
       ...(refuses(this.id, 'temperature') ? {} : { temperature: request.temperature ?? 0.2 }),
+      ...(request.effort && takesEffort(this.id) && !refuses(this.id, 'effort')
+        ? { output_config: { effort: request.effort } }
+        : {}),
       system,
       messages: toAnthropicMessages(request.messages),
       ...(request.tools?.length
@@ -177,6 +189,9 @@ export class AnthropicModel implements LanguageModel {
         evidence: request.evidence,
         maxTokens: request.maxTokens ?? 4096,
         temperature: request.temperature ?? 0.1,
+        // Filling in a schema from evidence needs little thinking, and
+        // thinking is billed as output.
+        effort: 'low',
       });
 
       const call = result.toolCalls.find((c) => c.name === 'emit_result');

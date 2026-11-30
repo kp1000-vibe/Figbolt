@@ -46,6 +46,12 @@ export type ToolDefinition = {
 };
 
 export type CompletionRequest = {
+  /**
+   * How hard the model should think, on models that take it. Extraction and
+   * classification run at `low`: thinking is billed as output, and these jobs
+   * do not need it.
+   */
+  effort?: 'low' | 'medium' | 'high';
   system: string;
   messages: ModelMessage[];
   tools?: ToolDefinition[];
@@ -118,6 +124,8 @@ export const TASK_KINDS = [
   'extract_commitments',
   'extract_objections',
   'extract_product_signals',
+  /** Commitments, objections, signals and facts in one read of the evidence. */
+  'extract_knowledge',
   'score_deal_health',
   'draft_email',
   'plan_agent',

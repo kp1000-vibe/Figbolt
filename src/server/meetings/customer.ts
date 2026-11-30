@@ -97,6 +97,11 @@ export async function identifyMeetingCustomer(ctx: Ctx, meetingId: string): Prom
     .limit(1);
   if (!meeting) throw new NotFoundError('Meeting', meetingId);
   if (meeting.accountId) return { status: 'skipped', reason: 'already linked' };
+  // Not read by the AI (the free monthly allowance is used up): wait too.
+  if (!meeting.processedAt) {
+    const { aiAllowed } = await import('../billing/allowance');
+    if (!(await aiAllowed(ctx, 'conversations'))) return { status: 'skipped', reason: 'free allowance used' };
+  }
 
   const [transcript] = await ctx.db
     .select()

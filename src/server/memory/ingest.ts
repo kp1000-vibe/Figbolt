@@ -279,6 +279,18 @@ const factSchema = s.object(
   ['facts', 'confidence'],
 );
 
+/** All four, for the single extraction call. */
+export const knowledgeSchema = s.object(
+  {
+    commitments: commitmentSchema.properties!['commitments']!,
+    objections: objectionSchema.properties!['objections']!,
+    signals: signalSchema.properties!['signals']!,
+    facts: factSchema.properties!['facts']!,
+    confidence: s.number('Overall confidence 0-1.'),
+  },
+  ['commitments', 'objections', 'signals', 'facts', 'confidence'],
+);
+
 const EXTRACTION_SYSTEM = `
 You extract structured CRM knowledge from customer conversations.
 
@@ -323,6 +335,14 @@ export async function ingestEmail(ctx: Ctx, input: IngestEmailInput): Promise<vo
 
   const sentiment = scoreSentiment(email.bodyText);
 
+  // A free workspace's monthly allowance: past it the message is still
+  // stored, filed and searchable, only not read by the AI, and stays
+  // unprocessed so it can be read later.
+  const wantsAi = input.extract !== false && email.bodyText.length > 80;
+  const { aiAllowed } = await import('../billing/allowance');
+  const readByAi = wantsAi && (email.processedAt !== null || (await aiAllowed(ctx, 'emails')));
+  if (wantsAi && !readByAi) await noteLimit(ctx, 'emails', 'email', email.id);
+
   await ctx.db
     .update(emails)
     .set({
@@ -330,7 +350,7 @@ export async function ingestEmail(ctx: Ctx, input: IngestEmailInput): Promise<vo
       opportunityId: parties.opportunityId,
       contactId: email.contactId ?? parties.contactIds[0] ?? null,
       sentiment,
-      processedAt: new Date(),
+      processedAt: wantsAi && !readByAi ? null : new Date(),
     })
     .where(eq(emails.id, email.id));
 
@@ -377,7 +397,7 @@ export async function ingestEmail(ctx: Ctx, input: IngestEmailInput): Promise<vo
     });
   }
 
-  if (input.extract !== false && email.bodyText.length > 80) {
+  if (readByAi) {
     const utterance: Utterance = {
       text: email.bodyText,
       speaker: email.fromName ?? email.fromEmail,
@@ -413,6 +433,16 @@ export async function ingestMeeting(ctx: Ctx, meetingId: string): Promise<Meetin
     .where(and(scope(ctx, meetings), eq(meetings.id, meetingId)))
     .limit(1);
   if (!meeting) return null;
+
+  // A free workspace's monthly allowance. A meeting already read is never
+  // blocked from being read again; a new one past the limit waits.
+  if (!meeting.processedAt) {
+    const { aiAllowed } = await import('../billing/allowance');
+    if (!(await aiAllowed(ctx, 'conversations'))) {
+      await noteLimit(ctx, 'conversations', 'meeting', meeting.id);
+      return null;
+    }
+  }
 
   const [transcript] = await ctx.db
     .select()
@@ -806,45 +836,53 @@ async function runExtraction(ctx: Ctx, target: ExtractionTarget): Promise<void> 
   const knownCompetitors = await workspaceCompetitors(ctx);
   const context = `Known competitors: ${knownCompetitors.join(', ')}`;
 
-  const [commitmentResult, objectionResult, signalResult, factResult] = await Promise.all([
-    model.completeStructured<{ commitments: ExtractedCommitmentRow[] }>({
+  // One read of the evidence for all four kinds of knowledge. These used to
+  // be four separate calls, each re-reading the whole transcript: the same
+  // answer for about a quarter of the input cost.
+  type Knowledge = {
+    commitments: ExtractedCommitmentRow[];
+    objections: { category: string; summary: string; severity: 'low' | 'medium' | 'high'; quote: string; confidence: number }[];
+    signals: { category: string; title: string; detail: string; urgency: 'low' | 'medium' | 'high' | 'blocking'; quote: string; confidence: number }[];
+    facts: { key: string; label: string; valueText?: string; valueNumber?: number; unit?: string; quote: string; confidence: number }[];
+  };
+  const knowledge = await model
+    .completeStructured<Knowledge>({
       system: EXTRACTION_SYSTEM,
-      instruction: 'Extract every explicit commitment. Who promised what, to whom, by when?',
-      schema: commitmentSchema,
-      task: 'extract_commitments',
+      instruction: [
+        'Extract, each in its own list:',
+        '- commitments: every explicit promise. Who promised what, to whom, by when?',
+        '- objections: concerns, objections and hesitations the customer raised.',
+        '- signals: product requests: features, integrations, security requirements.',
+        '- facts: concrete facts: budget, seats, timeline, decision process.',
+      ].join('\n'),
+      schema: knowledgeSchema,
+      task: 'extract_knowledge',
       evidence: target.evidence,
       workspaceContext: context,
-    }).catch(emptyResult({ commitments: [] })),
-    model.completeStructured<{ objections: { category: string; summary: string; severity: 'low' | 'medium' | 'high'; quote: string; confidence: number }[] }>({
-      system: EXTRACTION_SYSTEM,
-      instruction: 'Extract concerns, objections and hesitations the customer raised.',
-      schema: objectionSchema,
-      task: 'extract_objections',
-      evidence: target.evidence,
-      workspaceContext: context,
-    }).catch(emptyResult({ objections: [] })),
-    model.completeStructured<{ signals: { category: string; title: string; detail: string; urgency: 'low' | 'medium' | 'high' | 'blocking'; quote: string; confidence: number }[] }>({
-      system: EXTRACTION_SYSTEM,
-      instruction: 'Extract product requests: features, integrations, security requirements.',
-      schema: signalSchema,
-      task: 'extract_product_signals',
-      evidence: target.evidence,
-      workspaceContext: context,
-    }).catch(emptyResult({ signals: [] })),
-    model.completeStructured<{ facts: { key: string; label: string; valueText?: string; valueNumber?: number; unit?: string; quote: string; confidence: number }[] }>({
-      system: EXTRACTION_SYSTEM,
-      instruction: 'Extract concrete facts: budget, seats, timeline, decision process.',
-      schema: factSchema,
-      task: 'extract_facts',
-      evidence: target.evidence,
-      workspaceContext: context,
-    }).catch(emptyResult({ facts: [] })),
-  ]);
+      // A long transcript can hold many items across four lists.
+      maxTokens: 8000,
+    })
+    .catch(emptyResult<Knowledge>({ commitments: [], objections: [], signals: [], facts: [] }));
+  const commitmentResult = { value: { commitments: knowledge.value.commitments } };
+  const objectionResult = { value: { objections: knowledge.value.objections } };
+  const signalResult = { value: { signals: knowledge.value.signals } };
+  const factResult = { value: { facts: knowledge.value.facts } };
 
   await persistCommitments(ctx, commitmentResult.value.commitments ?? [], target);
   await persistObjections(ctx, objectionResult.value.objections ?? [], target);
   await persistSignals(ctx, signalResult.value.signals ?? [], target);
   await persistFacts(ctx, factResult.value.facts ?? [], target);
+}
+
+/** Once per item: the free allowance stopped the AI from reading it. */
+async function noteLimit(ctx: Ctx, kind: 'conversations' | 'emails', resourceType: string, resourceId: string): Promise<void> {
+  await record(ctx, {
+    action: 'usage.free_limit_reached',
+    resourceType,
+    resourceId,
+    riskLevel: 'low',
+    metadata: { kind },
+  });
 }
 
 function emptyResult<T>(value: T) {

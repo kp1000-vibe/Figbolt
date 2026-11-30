@@ -174,3 +174,27 @@ describe('a model that refuses options', () => {
     expect(spy.mock.calls.length).toBeLessThanOrEqual(2);
   });
 });
+
+describe('thinking effort', () => {
+  it('asks the current models to think little when filling in a schema', async () => {
+    const { bodies } = fakeApi({}, () => toolAnswer({ answer: 'ok', confidence: 0.9 }));
+    await new AnthropicModel('test-key', 'claude-haiku-5-5').completeStructured(REQUEST);
+    expect(bodies[0]!.output_config).toEqual({ effort: 'low' });
+  });
+
+  it('sends no effort to a model that does not take it', async () => {
+    const { bodies } = fakeApi({}, () => toolAnswer({ answer: 'ok', confidence: 0.9 }));
+    await new AnthropicModel('test-key', 'claude-haiku-4-5-20251001').completeStructured(REQUEST);
+    expect(bodies[0]).not.toHaveProperty('output_config');
+  });
+
+  it('knows which models take it', async () => {
+    const { takesEffort } = await import('@/lib/ai/providers/anthropic');
+    for (const id of ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-4-8', 'claude-fable-5-2']) {
+      expect(takesEffort(id), id).toBe(true);
+    }
+    for (const id of ['claude-haiku-4-5-20251001', 'claude-sonnet-4-5', 'claude-3-5-haiku']) {
+      expect(takesEffort(id), id).toBe(false);
+    }
+  });
+});
