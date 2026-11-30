@@ -37,14 +37,14 @@ export async function GET(request: Request) {
       ),
     );
 
-  // Pocket: one sync per person's connection, acting as that person so the
-  // recordings are attributed to them.
+  // Pocket recordings and Instagram DMs: one sync per person's connection,
+  // acting as that person so the conversations are attributed to them.
   const pockets = await db
-    .select({ workspaceId: integrations.workspaceId, userId: integrations.userId })
+    .select({ workspaceId: integrations.workspaceId, userId: integrations.userId, provider: integrations.provider })
     .from(integrations)
     .where(
       and(
-        inArray(integrations.provider, ['pocket']),
+        inArray(integrations.provider, ['pocket', 'instagram']),
         inArray(integrations.status, ['connected', 'error']),
         isNotNull(integrations.encryptedTokens),
       ),
@@ -53,11 +53,12 @@ export async function GET(request: Request) {
   for (const p of pockets) {
     try {
       if (await workspaceLocked(db, p.workspaceId)) continue;
-      const ctx = { ...(await systemCtx(p.workspaceId, 'Pocket sync')), userId: p.userId };
-      const r = await runSync(ctx, 'pocket');
+      const label = p.provider === 'instagram' ? 'Instagram sync' : 'Pocket sync';
+      const ctx = { ...(await systemCtx(p.workspaceId, label)), userId: p.userId };
+      const r = await runSync(ctx, p.provider);
       pocketCreated += r.created;
     } catch (err) {
-      console.error(`[cron] pocket sync failed for ${p.workspaceId}:`, (err as Error).message);
+      console.error(`[cron] ${p.provider} sync failed for ${p.workspaceId}:`, (err as Error).message);
     }
   }
 

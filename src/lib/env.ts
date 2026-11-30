@@ -138,6 +138,9 @@ const schema = z.object({
   /** Zoom OAuth app (General app, user-managed): create meetings, read transcripts. */
   ZOOM_CLIENT_ID: optional,
   ZOOM_CLIENT_SECRET: optional,
+  /** Meta app with the Instagram product (Business Login for Instagram): read DMs. */
+  INSTAGRAM_APP_ID: optional,
+  INSTAGRAM_APP_SECRET: optional,
 
   /**
    * Speech-to-text for meeting recordings. `none` means no automatic

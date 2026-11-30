@@ -328,6 +328,8 @@ export const INTEGRATION_PROVIDERS = [
   'plaud',
   // Voice agents - AI that places customer calls, always human-approved
   'vapi',
+  // Customer messages
+  'instagram',
   // Scheduling links
   'calendly',
   'cal_com',

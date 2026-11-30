@@ -104,6 +104,8 @@ const LEVELS: Partial<Record<IntegrationProvider, ProviderLevel>> = {
   google_drive: 'oauth',
   // Sync and search through Microsoft Graph: ./connectors/outlook-mail.ts.
   outlook_mail: 'adapter',
+  // Business Login for Instagram, DMs pulled into transcripts: ./instagram.ts.
+  instagram: 'adapter',
   outlook_calendar: 'oauth',
   onedrive: 'oauth',
   // Transcript import in server/meetings/platforms; Zoom also creates links.
@@ -789,6 +791,25 @@ export const PROVIDERS: ProviderSpec[] = [
     perUser: true,
     docsUrl: 'https://docs.omi.me',
     auth: 'api_key',
+  },
+  {
+    provider: 'instagram',
+    name: 'Instagram',
+    vendor: 'Meta',
+    kind: 'messaging',
+    description:
+      'Log in with your Instagram business or creator account, and customer DMs become conversations in Figbolt: filed under the right customer, with tasks to approve.',
+    capabilities: [
+      'Log in with Instagram, nothing to paste',
+      'Each thread becomes a conversation with a transcript',
+      'Later messages in a filed thread go to the same customer',
+      'Tasks and follow-ups from what was agreed, for you to approve',
+      'Read-only: Figbolt never sends a DM',
+    ],
+    scopes: ['instagram_business_basic', 'instagram_business_manage_messages'],
+    requiredEnv: ['INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET'],
+    perUser: true,
+    docsUrl: 'https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login',
   },
   {
     provider: 'pocket',

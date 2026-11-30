@@ -61,6 +61,15 @@ type OAuthSpec = {
   sendScopes?: boolean;
   /** Reads the connected account's own identifier, for the UI label. */
   identify?: (accessToken: string) => Promise<string | null>;
+  /** False when the provider does not take PKCE parameters (Instagram). */
+  pkce?: boolean;
+  /** Swap the token from the code exchange for a longer-lived one. */
+  upgrade?: (accessToken: string, clientSecret: string) => Promise<{ accessToken: string; expiresIn: number | null }>;
+  /**
+   * For providers with no refresh token, where the access token itself is
+   * extended (Instagram): how, and how long before expiry to do it.
+   */
+  extend?: { within: number; minAge: number; run: (accessToken: string) => Promise<{ accessToken: string; expiresIn: number | null }> };
 };
 
 const GOOGLE: OAuthSpec = {
@@ -126,6 +135,36 @@ const ZOOM: OAuthSpec = {
 };
 
 /**
+ * Instagram: Business Login for Instagram, for professional (business or
+ * creator) accounts. The person logs in with their Instagram account; no
+ * Facebook Page is needed. Tokens last 60 days and are extended in place.
+ */
+const INSTAGRAM: OAuthSpec = {
+  authorizeUrl: 'https://www.instagram.com/oauth/authorize',
+  tokenUrl: 'https://api.instagram.com/oauth/access_token',
+  clientId: () => env.INSTAGRAM_APP_ID,
+  clientSecret: () => env.INSTAGRAM_APP_SECRET,
+  pkce: false,
+  async identify(accessToken) {
+    const { instagramHandle } = await import('./instagram');
+    return instagramHandle(accessToken);
+  },
+  async upgrade(accessToken, clientSecret) {
+    const { instagramLongLivedToken } = await import('./instagram');
+    return instagramLongLivedToken(accessToken, clientSecret);
+  },
+  extend: {
+    // Extend once it has under ten days left; Meta requires it be a day old.
+    within: 10 * 86_400_000,
+    minAge: 86_400_000,
+    async run(accessToken) {
+      const { refreshInstagramToken } = await import('./instagram');
+      return refreshInstagramToken(accessToken);
+    },
+  },
+};
+
+/**
  * The token request for a spec: credentials in the body, or as HTTP Basic.
  * Exported for tests; the secret never appears in a URL either way.
  */
@@ -157,6 +196,7 @@ const OAUTH: Partial<Record<IntegrationProvider, OAuthSpec>> = {
   ms_teams: MICROSOFT,
   google_meet: GOOGLE,
   zoom: ZOOM,
+  instagram: INSTAGRAM,
 };
 
 export function supportsOAuth(provider: IntegrationProvider): boolean {
@@ -286,8 +326,7 @@ export function buildAuthorizeUrl(
     response_type: 'code',
     ...(spec.sendScopes === false ? {} : { scope: connector.scopes.join(' ') }),
     state,
-    code_challenge: challenge,
-    code_challenge_method: 'S256',
+    ...(spec.pkce === false ? {} : { code_challenge: challenge, code_challenge_method: 'S256' }),
     ...(spec.authorizeParams ?? {}),
   });
 
@@ -326,7 +365,7 @@ export async function exchangeCode(
       grant_type: 'authorization_code',
       code,
       redirect_uri: redirectUri(provider),
-      code_verifier: verifier,
+      ...(spec.pkce === false ? {} : { code_verifier: verifier }),
     }),
     signal: AbortSignal.timeout(30_000),
   });
@@ -336,20 +375,28 @@ export async function exchangeCode(
     throw new ValidationError(`The provider rejected the authorization code (${res.status}).`);
   }
 
-  const json = (await res.json()) as {
-    access_token?: string;
-    refresh_token?: string;
-    expires_in?: number;
-  };
+  type TokenBody = { access_token?: string; refresh_token?: string; expires_in?: number };
+  const raw = (await res.json()) as TokenBody & { data?: TokenBody[] };
+  // Instagram may wrap the result in a `data` array.
+  const json: TokenBody = raw.access_token ? raw : (raw.data?.[0] ?? {});
 
   if (!json.access_token) throw new ValidationError('No access token in the provider response.');
 
-  const label = spec.identify ? await spec.identify(json.access_token).catch(() => null) : null;
+  let accessToken = json.access_token;
+  let expiresIn = json.expires_in ?? null;
+  if (spec.upgrade) {
+    const upgraded = await spec.upgrade(accessToken, clientSecret).catch(() => null);
+    if (!upgraded) throw new ValidationError('The provider would not issue a lasting token. Try connecting again.');
+    accessToken = upgraded.accessToken;
+    expiresIn = upgraded.expiresIn;
+  }
+
+  const label = spec.identify ? await spec.identify(accessToken).catch(() => null) : null;
 
   return {
-    accessToken: json.access_token,
+    accessToken,
     refreshToken: json.refresh_token ?? null,
-    expiresAt: json.expires_in ? new Date(Date.now() + json.expires_in * 1000) : null,
+    expiresAt: expiresIn ? new Date(Date.now() + expiresIn * 1000) : null,
     accountLabel: label,
   };
 }
@@ -387,6 +434,7 @@ export async function freshAccessToken(
       encryptedTokens: integrations.encryptedTokens,
       tokenExpiresAt: integrations.tokenExpiresAt,
       status: integrations.status,
+      updatedAt: integrations.updatedAt,
     })
     .from(integrations)
     .where(
@@ -414,6 +462,36 @@ export async function freshAccessToken(
   }
 
   const expiresAt = row.tokenExpiresAt?.getTime() ?? null;
+
+  // A provider that extends the access token itself rather than issuing a
+  // refresh token: extend it well before it lapses, never after.
+  const extend = OAUTH[provider]?.extend;
+  if (extend) {
+    if (expiresAt === null || expiresAt - extend.within > Date.now()) return stored.accessToken;
+    if (expiresAt <= Date.now()) {
+      await markError(ctx, row.id, 'The connection expired. Log in again to reconnect.');
+      return null;
+    }
+    if (Date.now() - (row.updatedAt?.getTime() ?? 0) < extend.minAge) return stored.accessToken;
+    try {
+      const next = await extend.run(stored.accessToken);
+      await ctx.db
+        .update(integrations)
+        .set({
+          encryptedTokens: encryptSecret(JSON.stringify({ accessToken: next.accessToken, refreshToken: null })),
+          tokenExpiresAt: next.expiresIn ? new Date(Date.now() + next.expiresIn * 1000) : null,
+          status: 'connected',
+          lastError: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(integrations.id, row.id));
+      return next.accessToken;
+    } catch {
+      // Still valid for now; try again next time rather than failing the call.
+      return stored.accessToken;
+    }
+  }
+
   const stale = expiresAt !== null && expiresAt - REFRESH_SKEW_MS <= Date.now();
   if (!stale) return stored.accessToken;
 

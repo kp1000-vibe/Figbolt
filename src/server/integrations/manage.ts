@@ -383,6 +383,16 @@ export async function runSync(
         created = r.created;
         cursor = r.cursor;
         detail = r.detail;
+      } else if (provider === 'instagram') {
+        const { freshAccessToken } = await import('./oauth');
+        const token = await freshAccessToken(ctx, 'instagram', { userId: integration.userId, strict: true });
+        if (!token) throw new ValidationError('Instagram is not connected any more. Log in with Instagram again.');
+        const { InstagramClient, syncInstagramMessages } = await import('./instagram');
+        const r = await syncInstagramMessages(ctx, new InstagramClient(token), integration.syncCursor);
+        processed = r.processed;
+        created = r.created;
+        cursor = r.cursor;
+        detail = r.detail;
       } else if (provider === 'zoom' || provider === 'google_meet' || provider === 'ms_teams') {
         // Nothing to page through: transcripts are fetched per meeting, by the
         // meeting's own link, for calls from the last week that lack one.

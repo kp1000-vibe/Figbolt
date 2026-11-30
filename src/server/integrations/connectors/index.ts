@@ -52,6 +52,8 @@ export const IMPLEMENTED_NON_SYNC: readonly IntegrationProvider[] = [
   'plaud',
   'omi',
   'pocket',
+  // Business Login for Instagram; pulled by its own sync in ../instagram.ts.
+  'instagram',
   // Video platforms: transcripts fetched per meeting by its own link, in
   // src/server/meetings/platforms (Zoom also creates meeting links).
   'zoom',
