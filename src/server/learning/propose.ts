@@ -40,6 +40,8 @@ const TARGETS: Record<LearningTask, string> = {
   summarize: 'src/server/memory/summarize.ts',
   identify_customer: 'src/lib/ai/local/customer.ts · COMPANY_CUES / NOT_COMPANY',
   resist_injection: 'src/lib/ai/prompt.ts · sanitizeUntrusted, and the extractors in src/lib/ai/local',
+  email_tasks: 'src/server/email/propose.ts · REQUEST / customerRequests',
+  extract_knowledge: 'src/server/memory/ingest.ts · knowledgeSchema, and runTask in src/lib/ai/providers/local.ts',
 };
 
 /** Below this, a cluster is noise rather than a pattern worth acting on. */

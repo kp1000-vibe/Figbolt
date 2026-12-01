@@ -23,6 +23,8 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: '#fcfcfd',
     theme_color: '#fcfcfd',
     categories: ['business', 'productivity'],
+    // An installed web app appears in the phone's Share menu too.
+    share_target: { action: '/share', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
     icons: Object.entries(PWA_ICONS).map(([file, icon]) => ({
       src: `${PWA_ICON_PREFIX}${file}`,
       sizes: `${icon.size}x${icon.size}`,
@@ -31,6 +33,7 @@ export default function manifest(): MetadataRoute.Manifest {
     })),
     // Long-press on the home-screen icon (Android, and desktop installs).
     shortcuts: [
+      { name: 'Voice memo', url: '/share?memo=1', description: 'Record a voice memo' },
       { name: 'Ask Bolt', url: '/ask', description: 'Ask about your customers' },
       { name: 'Inbox', url: '/inbox' },
       { name: 'Pipeline', url: '/opportunities' },

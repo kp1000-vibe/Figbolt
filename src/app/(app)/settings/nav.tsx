@@ -12,6 +12,7 @@ const SECTIONS: { href: string; label: string; permission?: Permission }[] = [
   { href: '/settings/billing', label: 'Billing', permission: 'workspace:manage' },
   { href: '/settings/ai', label: 'AI & agents', permission: 'security:manage' },
   { href: '/settings/security', label: 'Security & audit', permission: 'audit:read' },
+  { href: '/settings/account', label: 'Your account' },
 ];
 
 export function SettingsNav({ role }: { role: Role }) {

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static app shortcuts: long-press the Figbolt icon. Each opens a page of the app. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="voice_memo"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_memo_short"
+        android:shortcutLongLabel="@string/shortcut_memo_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.figbolt.app"
+            android:targetClass="com.figbolt.app.MainActivity"
+            android:data="https://figbolt.com/share?memo=1" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="ask"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_ask_short"
+        android:shortcutLongLabel="@string/shortcut_ask_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.figbolt.app"
+            android:targetClass="com.figbolt.app.MainActivity"
+            android:data="https://figbolt.com/ask" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="approvals"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_approvals_short"
+        android:shortcutLongLabel="@string/shortcut_approvals_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.figbolt.app"
+            android:targetClass="com.figbolt.app.MainActivity"
+            android:data="https://figbolt.com/inbox" />
+    </shortcut>
+</shortcuts>

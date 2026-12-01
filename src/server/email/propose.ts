@@ -3,6 +3,7 @@ import { approvals, commitments, emails, type SourceRef } from '@/db/schema';
 import { scope, type Ctx } from '../context';
 import { createApproval } from '../approvals';
 import { parseDueHint } from '../memory/ingest';
+import { looksLikeInjection } from '@/lib/ai/prompt';
 
 /**
  * Tasks from an email, waiting for one-click approval.
@@ -125,6 +126,7 @@ export function customerRequests(body: string): string[] {
 
   const out: string[] = [];
   for (const sentence of sentences) {
+    if (looksLikeInjection(sentence)) continue;
     const m = REQUEST.exec(sentence.replace(/[?.!]+$/, ''));
     if (!m) continue;
     const verb = m[1]!.toLowerCase();

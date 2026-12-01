@@ -102,7 +102,8 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
               <p className="min-w-0 text-sm font-medium text-text text-pretty">{approval.title}</p>
               <div className="flex shrink-0 items-center gap-1.5">
                 <Badge tone={risk.tone}>{risk.label}</Badge>
-                <span className="text-2xs text-text-subtle">{relativeTime(approval.createdAt)}</span>
+                {/* "just now" can tick over between the server render and the browser taking over. */}
+                <span suppressHydrationWarning className="text-2xs text-text-subtle">{relativeTime(approval.createdAt)}</span>
               </div>
             </div>
 
@@ -117,7 +118,7 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
             <p className="mt-1.5 text-2xs text-text-subtle text-pretty">{risk.why}</p>
 
             {approval.expiresAt && (
-              <p className="mt-1 text-2xs text-text-subtle">
+              <p suppressHydrationWarning className="mt-1 text-2xs text-text-subtle">
                 Expires {relativeTime(approval.expiresAt)} — it will not run after that.
               </p>
             )}

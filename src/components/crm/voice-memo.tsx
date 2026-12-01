@@ -45,6 +45,8 @@ export function VoiceMemoButton({
   label,
   variant = 'secondary',
   size,
+  initialText,
+  defaultOpen = false,
 }: {
   /** File the memo under this account. */
   accountId?: string;
@@ -58,8 +60,12 @@ export function VoiceMemoButton({
   label?: string;
   variant?: 'primary' | 'secondary' | 'ghost';
   size?: 'sm';
+  /** Text to start from, e.g. something shared into the app. */
+  initialText?: string;
+  /** Open straight away (a home-screen shortcut or a share). */
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(defaultOpen);
   return (
     <>
       <Button variant={variant} size={size} onClick={() => setOpen(true)}>
@@ -74,6 +80,7 @@ export function VoiceMemoButton({
           meetingId={meetingId}
           accounts={accounts}
           canTranscribeAudio={canTranscribeAudio}
+          initialText={initialText}
         />
       )}
     </>
@@ -87,6 +94,7 @@ function VoiceMemoModal({
   meetingId,
   accounts,
   canTranscribeAudio,
+  initialText,
 }: {
   onClose: () => void;
   accountId?: string;
@@ -94,12 +102,13 @@ function VoiceMemoModal({
   meetingId?: string;
   accounts?: { id: string; name: string }[];
   canTranscribeAudio: boolean;
+  initialText?: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
 
   const [mode, setMode] = React.useState<Mode>('none');
-  const [text, setText] = React.useState('');
+  const [text, setText] = React.useState(initialText ?? '');
   const [interim, setInterim] = React.useState('');
   const [recording, setRecording] = React.useState(false);
   const [busy, setBusy] = React.useState<'transcribing' | 'saving' | null>(null);

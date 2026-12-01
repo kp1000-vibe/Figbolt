@@ -44,7 +44,7 @@ export function encodeForm(params: Record<string, unknown>, prefix = ''): string
 }
 
 export async function stripe<T>(
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'DELETE',
   path: string,
   params: Record<string, unknown> = {},
   options: { idempotencyKey?: string } = {},
@@ -53,7 +53,7 @@ export async function stripe<T>(
   if (!key) throw new StripeError('Billing is not configured.');
 
   const body = encodeForm(params).join('&');
-  const url = method === 'GET' && body ? `${API}${path}?${body}` : `${API}${path}`;
+  const url = method !== 'POST' && body ? `${API}${path}?${body}` : `${API}${path}`;
   let res: Response;
   try {
     res = await fetch(url, {

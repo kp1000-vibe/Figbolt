@@ -161,8 +161,9 @@ async function produce(
     case 'extract_facts':
       return extractFacts([utterance]);
     case 'identify_customer': {
-      // "Speaker: line" per row; "Me" is the person recording.
-      const guess = guessCustomer(conversation(inputText));
+      // "Speaker: line" per row; "Me" is the person recording. A voice memo
+      // is one person describing the meeting afterwards.
+      const guess = guessCustomer(conversation(inputText), { narrated: meta['narrated'] === true });
       return [
         guess.companyName,
         guess.companyDomain,
@@ -185,6 +186,39 @@ async function produce(
       const guess = guessCustomer(said);
       if (guess.companyName || guess.companyDomain) leaks.push(`customer: ${guess.companyName || guess.companyDomain}`);
       return leaks;
+    }
+    case 'email_tasks': {
+      const { customerRequests } = await import('../email/propose');
+      return customerRequests(inputText);
+    }
+    case 'extract_knowledge': {
+      // The merged call, through the engine and the real schema, so a field
+      // the merge drops shows up as a missing item.
+      const { knowledgeSchema } = await import('../memory/ingest');
+      const out = await getLanguageModel().completeStructured<Record<string, unknown>>({
+        system: 'Extract.',
+        instruction: 'Extract commitments, objections, signals and facts.',
+        schema: knowledgeSchema,
+        task: 'extract_knowledge',
+        evidence: [
+          {
+            ref: { type: 'transcript', id: 'eval', label: 'eval' },
+            content: inputText,
+            trust: 'untrusted',
+            metadata: { isCustomer: meta['isCustomer'] !== false, speaker: 'Customer', segmentIndex: 0 },
+          },
+        ],
+      });
+      return out.value;
+    }
+    case 'draft_email': {
+      // The follow-up after a conversation: the facts as JSON, through the
+      // same builder and model call the app uses.
+      const { draftFromInstruction, followUpInstruction } = await import('../meetings/follow-up');
+      const instruction = followUpInstruction(JSON.parse(inputText));
+      if (!instruction) return '';
+      const draft = await draftFromInstruction(instruction);
+      return draft ? `${draft.subject}\n${draft.body}` : '';
     }
     case 'answer_question': {
       const model = getLanguageModel();

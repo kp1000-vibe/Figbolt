@@ -4,4 +4,11 @@
     <string name="title_activity_main">Figbolt</string>
     <string name="package_name">com.figbolt.app</string>
     <string name="custom_url_scheme">com.figbolt.app</string>
+    <string name="share_label">Add to Figbolt</string>
+    <string name="shortcut_memo_short">Voice memo</string>
+    <string name="shortcut_memo_long">Record a voice memo</string>
+    <string name="shortcut_ask_short">Ask Bolt</string>
+    <string name="shortcut_ask_long">Ask about your customers</string>
+    <string name="shortcut_approvals_short">Approvals</string>
+    <string name="shortcut_approvals_long">Changes waiting for approval</string>
 </resources>

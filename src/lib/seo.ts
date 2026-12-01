@@ -54,6 +54,9 @@ export const PUBLIC_ROUTES = [
   '/crm-for-small-business',
   '/crm-for-solopreneurs',
   '/why',
+  '/privacy',
+  '/terms',
+  '/delete-account',
 ] as const;
 
 /**
@@ -67,6 +70,9 @@ export const CONTENT_UPDATED: Record<(typeof PUBLIC_ROUTES)[number], string> = {
   '/crm-for-small-business': '2026-10-04',
   '/crm-for-solopreneurs': '2026-10-04',
   '/why': '2026-10-04',
+  '/privacy': '2026-11-29',
+  '/terms': '2026-11-29',
+  '/delete-account': '2026-11-29',
 };
 
 /** JSON-LD for a <script> tag, with `<` escaped so content cannot end the tag. */
@@ -89,6 +95,7 @@ export const PRIVATE_PREFIXES = [
   '/automations',
   '/contacts',
   '/home',
+  '/share',
   '/inbox',
   '/integrations',
   '/knowledge',

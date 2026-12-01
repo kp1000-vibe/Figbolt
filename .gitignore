@@ -22,3 +22,9 @@ docs/mobile/screens/*.png
 
 # QA harness output (screenshots, findings)
 .qa/
+
+# Android signing keys must never be committed
+*.p12
+*.jks
+*.keystore
+figbolt-keys/

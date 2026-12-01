@@ -37,6 +37,10 @@ export const LEARNING_TASKS = [
   'identify_customer',
   /** Instructions hidden in customer content must change nothing. */
   'resist_injection',
+  /** What a customer asked for by email, as task titles. */
+  'email_tasks',
+  /** All four extractions in one call: nothing lost in the merge. */
+  'extract_knowledge',
 ] as const;
 export type LearningTask = (typeof LEARNING_TASKS)[number];
 

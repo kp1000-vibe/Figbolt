@@ -284,6 +284,21 @@ await flow('find-emails-approve-with-edit', async () => {
   expect(/Priya Nair/.test(await page.locator('main').innerText()), 'the approved contact is not on the account');
   return filed;
 });
+await flow('share-into-figbolt', async () => {
+  await go('/share?title=From%20Dana&text=Could%20you%20send%20the%20revised%20proposal%20by%20Friday%3F%20We%20want%20to%20start%20in%20January.');
+  const dlg = page.locator('[role="dialog"]'); await dlg.waitFor({ timeout: 10000 });
+  const text = await dlg.locator('textarea').inputValue();
+  expect(/From Dana/.test(text) && /revised proposal by Friday/.test(text), 'shared text not pre-filled: ' + text.slice(0, 120));
+  expect(await dlg.locator('select').count(), 'no customer picker');
+  await page.keyboard.press('Escape');
+});
+await flow('account-deletion-page', async () => {
+  await go('/settings/account');
+  const t = await page.locator('main').innerText();
+  // The demo sign-in is shared, so it must refuse to delete itself.
+  expect(/Delete your account/.test(t) && /demo account/.test(t), 'deletion section missing or demo not protected');
+  expect(!(await page.getByRole('button', { name: 'Delete my account' }).count()), 'demo account offers deletion');
+});
 await flow('settings-save-context', async () => {
   await go('/settings'); const ta = page.locator('main textarea').first(); const v = await ta.inputValue(); await ta.fill(v.endsWith(' ') ? v.trimEnd() : v + ' '); await ta.fill(v + ' Updated.'); await page.getByRole('button', { name: 'Save context' }).click(); await page.waitForTimeout(3000); const t = await toast(); expect(/saved|updated/i.test(t), 'toast: ' + t); return t;
 });

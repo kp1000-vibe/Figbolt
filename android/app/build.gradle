@@ -7,8 +7,9 @@ android {
         applicationId "com.figbolt.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Set by the release workflow: every Play upload needs a higher code.
+        versionCode((System.getenv('FIGBOLT_VERSION_CODE') ?: '1') as Integer)
+        versionName(System.getenv('FIGBOLT_VERSION_NAME') ?: '1.0')
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +17,24 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // The upload key for Google Play. Only ever supplied by the release
+    // workflow from GitHub's encrypted secrets; never stored in the repo.
+    signingConfigs {
+        release {
+            if (System.getenv('FIGBOLT_UPLOAD_STORE_FILE')) {
+                storeFile file(System.getenv('FIGBOLT_UPLOAD_STORE_FILE'))
+                storeType 'pkcs12'
+                storePassword System.getenv('FIGBOLT_UPLOAD_STORE_PASSWORD')
+                keyAlias System.getenv('FIGBOLT_UPLOAD_KEY_ALIAS') ?: 'upload'
+                keyPassword System.getenv('FIGBOLT_UPLOAD_STORE_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (System.getenv('FIGBOLT_UPLOAD_STORE_FILE')) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

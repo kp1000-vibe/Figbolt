@@ -21,8 +21,8 @@ if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE)) {
 }
 
 const LISTS = ['/accounts','/contacts','/opportunities','/meetings','/agents','/knowledge','/product-signals'];
-const STATIC = ['/home','/ask','/inbox','/tasks','/automations','/automations/new','/agents/new','/prospecting','/analytics','/learning','/integrations','/settings','/settings/team','/settings/billing','/settings/ai','/settings/security','/admin/site-analytics'];
-const PUBLIC = ['/','/why','/ai-crm','/crm-for-small-business','/crm-for-solopreneurs','/login','/signup'];
+const STATIC = ['/home','/ask','/inbox','/tasks','/automations','/automations/new','/agents/new','/prospecting','/analytics','/learning','/integrations','/settings','/settings/team','/settings/billing','/settings/ai','/settings/security','/settings/account','/share','/share?text=Could%20you%20send%20the%20pricing%3F','/admin/site-analytics'];
+const PUBLIC = ['/','/why','/ai-crm','/crm-for-small-business','/crm-for-solopreneurs','/privacy','/terms','/delete-account','/login','/signup'];
 /** Not found on purpose: the site-analytics page exists only for site admins. */
 const EXPECT_404 = new Set(['/admin/site-analytics']);
 const browser = await chromium.launch();
@@ -42,7 +42,7 @@ async function visit(page, route, label) {
     const text = await page.locator('body').innerText().catch(() => '');
     if (/Application error|Something went wrong|This page could not be found|Unhandled Runtime Error/i.test(text)) errs.push('error text on page: ' + (text.match(/Application error[^\n]*|Something went wrong[^\n]*|This page could not be found|Unhandled Runtime Error[^\n]*/i)?.[0] ?? ''));
     const landed = new URL(page.url()).pathname;
-    if (landed !== route) errs.push('redirected to ' + landed);
+    if (landed !== new URL(BASE + route).pathname) errs.push('redirected to ' + landed);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (overflow > 2) errs.push(`horizontal overflow ${overflow}px`);
     const issues = await page.locator('[data-nextjs-toast] , nextjs-portal').count().catch(() => 0);
