@@ -1,3 +1,4 @@
+import { businessAiContext } from '@/lib/business-types';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import {
   agentRunSteps,
@@ -583,6 +584,7 @@ async function loadWorkspaceContext(ctx: Ctx): Promise<string> {
     c?.idealCustomer ? `Ideal customer: ${c.idealCustomer}` : null,
     c?.qualificationCriteria ? `Qualified means: ${c.qualificationCriteria}` : null,
     c?.competitors?.length ? `Competitors: ${c.competitors.join(', ')}` : null,
+    businessAiContext(c?.businessType) || null,
   ]
     .filter(Boolean)
     .join('\n');

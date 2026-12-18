@@ -39,6 +39,8 @@ export type WorkspaceContext = {
     isDemo: boolean;
     onboardingCompletedAt: Date | null;
     onboardingStep: string;
+    /** What kind of business it is; see src/lib/business-types.ts. */
+    businessType: string | null;
   };
   role: Role;
   permissions: readonly Permission[];
@@ -239,6 +241,7 @@ export async function requireWorkspace(preferredWorkspaceId?: string): Promise<W
       isDemo: workspaces.isDemo,
       onboardingCompletedAt: workspaces.onboardingCompletedAt,
       onboardingStep: workspaces.onboardingStep,
+      companyContext: workspaces.companyContext,
     })
     .from(workspaceMembers)
     .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
@@ -271,6 +274,7 @@ export async function requireWorkspace(preferredWorkspaceId?: string): Promise<W
       isDemo: chosen.isDemo,
       onboardingCompletedAt: chosen.onboardingCompletedAt,
       onboardingStep: chosen.onboardingStep,
+      businessType: chosen.companyContext?.businessType ?? null,
     },
     role: chosen.role,
     permissions: permissionsFor(chosen.role),

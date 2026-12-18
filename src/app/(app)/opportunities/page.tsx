@@ -1,3 +1,4 @@
+import { businessType } from '@/lib/business-types';
 import { requireCtx } from '@/server/context';
 import {
   getPipelineBoard,
@@ -10,7 +11,10 @@ import { Card, CardBody, PageHeader, Stat } from '@/components/ui/primitives';
 import { PipelineView } from './pipeline-view';
 import { moneyShort, number } from '@/lib/utils';
 
-export const metadata = { title: 'Deals' };
+export async function generateMetadata() {
+  const { titleFor } = await import('@/server/business');
+  return titleFor('deals');
+}
 
 export default async function OpportunitiesPage({
   searchParams,
@@ -19,6 +23,7 @@ export default async function OpportunitiesPage({
 }) {
   const params = await searchParams;
   const ctx = await requireCtx();
+  const b = businessType(ctx.session.workspace.businessType);
 
   const filters = {
     query: params['q'],
@@ -47,13 +52,13 @@ export default async function OpportunitiesPage({
   return (
     <PageShell wide>
       <PageHeader
-        title="Deals"
-        description={`${number(summary.openCount)} open · ${moneyShort(summary.openValue)} pipeline · ${moneyShort(summary.weightedValue)} weighted`}
+        title={b.terms.deals}
+        description={`${number(summary.openCount)} open · ${moneyShort(summary.openValue)} ${b.terms.pipeline.toLowerCase()} · ${moneyShort(summary.weightedValue)} weighted`}
       />
 
       <Card className="mt-5">
         <CardBody className="grid grid-cols-2 gap-5 pt-4 sm:grid-cols-3 lg:grid-cols-5">
-          <Stat label="Open pipeline" value={moneyShort(summary.openValue)} hint={`${summary.openCount} deals`} />
+          <Stat label={`Open ${b.terms.deals.toLowerCase()}`} value={moneyShort(summary.openValue)} hint={`${summary.openCount} ${b.terms.deals.toLowerCase()}`} />
           <Stat label="Weighted" value={moneyShort(summary.weightedValue)} hint="By stage probability" />
           <Stat
             label="At risk"

@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn, initials } from '@/lib/utils';
 import { Badge, Button, Kbd } from '@/components/ui/primitives';
-import { NAV, isActive } from './nav';
+import { navFor, isActive } from './nav';
+import { shellBusiness } from '@/lib/business-shell';
 import { NavIcon, Close, LogOut, Monitor, Moon, Sun } from './icons';
 import { MobileTabBar, MobileTopBar } from './mobile-nav';
 import { useTheme } from './theme';
@@ -98,7 +99,7 @@ export function Sidebar({
         </div>
 
         <nav className="mt-3 flex-1 space-y-4 overflow-y-auto px-2.5 pb-4">
-          {NAV.map((group, i) => (
+          {navFor(shellBusiness()).map((group, i) => (
             <div key={group.label ?? `group-${i}`}>
               {group.label && (
                 <p className="mb-1 px-2 text-2xs font-semibold tracking-wide text-text-subtle uppercase">

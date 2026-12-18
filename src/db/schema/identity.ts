@@ -52,6 +52,8 @@ export const workspaces = pgTable(
 );
 
 export type CompanyContext = {
+  /** A key from src/lib/business-types.ts: hvac, plumbing, consulting… */
+  businessType?: string;
   whatWeSell?: string;
   idealCustomer?: string;
   targetIndustries?: string[];

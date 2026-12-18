@@ -42,9 +42,17 @@ export async function saveCompanyContextAction(input: unknown): Promise<ActionRe
       return { ok: false, error: parsed.error.issues[0]?.message ?? 'That context is not valid.' };
     }
 
+    // The business type has its own setting: keep it.
+    const [current] = await ctx.db
+      .select({ companyContext: workspaces.companyContext })
+      .from(workspaces)
+      .where(eq(workspaces.id, ctx.workspaceId))
+      .limit(1);
+    const keepType = current?.companyContext?.businessType;
+
     await ctx.db
       .update(workspaces)
-      .set({ companyContext: parsed.data })
+      .set({ companyContext: { ...parsed.data, ...(keepType ? { businessType: keepType } : {}) } })
       .where(eq(workspaces.id, ctx.workspaceId));
 
     await record(ctx, {
@@ -56,6 +64,43 @@ export async function saveCompanyContextAction(input: unknown): Promise<ActionRe
 
     revalidatePath('/settings');
     return { ok: true, message: 'Company context saved. Agents will use it on the next run.' };
+  });
+}
+
+const businessSchema = z.object({ businessType: z.string().max(40), switchStages: z.boolean().default(false) });
+
+/** Change what kind of business this is, and optionally its pipeline stages. */
+export async function saveBusinessTypeAction(input: unknown): Promise<ActionResult> {
+  return guard(async () => {
+    const ctx = await requireCtx();
+    ctxAssert(ctx, 'workspace:manage');
+    const parsed = businessSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, error: 'Pick a business type.' };
+
+    const { applyBusinessType } = await import('@/server/business-setup');
+    const { businessType } = await import('@/lib/business-types');
+    const result = await applyBusinessType(ctx.db, ctx.workspaceId, parsed.data.businessType, {
+      switchStages: parsed.data.switchStages,
+    });
+
+    await record(ctx, {
+      action: 'workspace.business_type_changed',
+      resourceType: 'workspace',
+      resourceId: ctx.workspaceId,
+      riskLevel: 'medium',
+      metadata: { businessType: result.businessType, stagesSwitched: result.stagesSwitched },
+    });
+
+    revalidatePath('/', 'layout');
+    const label = businessType(result.businessType).label;
+    return {
+      ok: true,
+      message: result.stagesSwitched
+        ? `Set to ${label}, with matching stages.`
+        : result.stagesKept
+          ? `Set to ${label}. ${result.stagesKept}`
+          : `Set to ${label}.`,
+    };
   });
 }
 

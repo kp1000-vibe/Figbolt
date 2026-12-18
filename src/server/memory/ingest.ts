@@ -496,7 +496,7 @@ export async function ingestMeeting(ctx: Ctx, meetingId: string): Promise<Meetin
     schema: summarySchema,
     task: 'summarize_meeting',
     evidence,
-    workspaceContext: `Known competitors: ${knownCompetitors.join(', ')}`,
+    workspaceContext: [`Known competitors: ${knownCompetitors.join(', ')}`, await workspaceBusiness(ctx)].filter(Boolean).join('\n'),
   });
 
   const v = result.value;
@@ -834,7 +834,9 @@ type ExtractionTarget = {
 async function runExtraction(ctx: Ctx, target: ExtractionTarget): Promise<void> {
   const model = getLanguageModel();
   const knownCompetitors = await workspaceCompetitors(ctx);
-  const context = `Known competitors: ${knownCompetitors.join(', ')}`;
+  // What this kind of business listens for (an HVAC company: equipment age,
+  // no-heat emergencies, maintenance plans), as trusted configuration.
+  const context = [`Known competitors: ${knownCompetitors.join(', ')}`, await workspaceBusiness(ctx)].filter(Boolean).join('\n');
 
   // One read of the evidence for all four kinds of knowledge. These used to
   // be four separate calls, each re-reading the whole transcript: the same
@@ -1235,6 +1237,17 @@ export function parseDueHint(hint: string | undefined, from: Date): Date | null 
   if (inWeeks?.[1]) return at(base, Number(inWeeks[1]) * 7);
 
   return null;
+}
+
+/** The business-type line the AI reads, or '' for a generic business. */
+export async function workspaceBusiness(ctx: Ctx): Promise<string> {
+  const [row] = await ctx.db
+    .select({ companyContext: sql<{ businessType?: string } | null>`company_context` })
+    .from(sql`workspaces`)
+    .where(sql`id = ${ctx.workspaceId}`)
+    .limit(1);
+  const { businessAiContext } = await import('@/lib/business-types');
+  return businessAiContext(row?.companyContext?.businessType);
 }
 
 async function workspaceCompetitors(ctx: Ctx): Promise<string[]> {

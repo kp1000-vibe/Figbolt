@@ -4,6 +4,7 @@ import { workspaces } from '@/db/schema';
 import { env } from '@/lib/env';
 import { Badge, Card, CardBody, CardHeader, CardTitle, DetailRow } from '@/components/ui/primitives';
 import { CompanyContextForm } from './company-context-form';
+import { BusinessTypeForm } from './business-type-form';
 import { shortDate } from '@/lib/utils';
 
 export const metadata = { title: 'Workspace settings' };
@@ -21,6 +22,24 @@ export default async function WorkspaceSettingsPage() {
 
   return (
     <div className="space-y-5">
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle>Your business</CardTitle>
+            <p className="mt-0.5 text-2xs text-text-subtle">
+              Sets the words Figbolt uses, which sections you see, your pipeline stages, and what the
+              AI listens for in your conversations.
+            </p>
+          </div>
+        </CardHeader>
+        <CardBody className="pt-0">
+          <BusinessTypeForm
+            initial={workspace.companyContext?.businessType ?? null}
+            canEdit={ctx.session.permissions.includes('workspace:manage')}
+          />
+        </CardBody>
+      </Card>
+
       <Card>
         <CardHeader>
           <div>

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { businessType } from '@/lib/business-types';
 import { requireCtx } from '@/server/context';
 import { getAccountFacets, listAccounts } from '@/server/crm/accounts';
 import { PageShell } from '@/components/layout/app-shell';
@@ -19,7 +20,10 @@ import { AccountFiltersBar } from './filters';
 import { NavIcon, TrendDown, TrendUp } from '@/components/layout/icons';
 import { moneyShort, number, relativeTime, titleCase } from '@/lib/utils';
 
-export const metadata = { title: 'Accounts' };
+export async function generateMetadata() {
+  const { titleFor } = await import('@/server/business');
+  return titleFor('accounts');
+}
 
 export default async function AccountsPage({
   searchParams,
@@ -28,6 +32,7 @@ export default async function AccountsPage({
 }) {
   const params = await searchParams;
   const ctx = await requireCtx();
+  const b = businessType(ctx.session.workspace.businessType);
 
   const [{ rows, total }, facets] = await Promise.all([
     listAccounts(ctx, {
@@ -50,8 +55,12 @@ export default async function AccountsPage({
   return (
     <PageShell wide>
       <PageHeader
-        title="Accounts"
-        description={`${number(total)} companies · ${moneyShort(totalArr)} committed ARR · ${moneyShort(totalPipeline)} open pipeline`}
+        title={b.terms.accounts}
+        description={
+          b.terms.accounts === 'Accounts'
+            ? `${number(total)} companies · ${moneyShort(totalArr)} committed ARR · ${moneyShort(totalPipeline)} open pipeline`
+            : `${number(total)} ${b.terms.accounts.toLowerCase()} · ${moneyShort(totalPipeline)} in open ${b.terms.deals.toLowerCase()}`
+        }
       />
 
       <div className="mt-5">
@@ -62,8 +71,8 @@ export default async function AccountsPage({
         <EmptyState
           className="mt-6"
           icon={<NavIcon name="building" />}
-          title="No accounts match"
-          description="Try clearing a filter, or search for a different company."
+          title={`No ${b.terms.accounts.toLowerCase()} match`}
+          description="Try clearing a filter, or search for a different name."
         />
       ) : (
         <Card className="mt-4 overflow-hidden">

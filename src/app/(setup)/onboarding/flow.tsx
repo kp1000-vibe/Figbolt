@@ -19,6 +19,8 @@ import { ArrowRight, CheckCircle, NavIcon, Sparkle } from '@/components/layout/i
 import { cn } from '@/lib/utils';
 import { LogoTile } from '@/components/brand/logo';
 import { SignOutButton } from '@/components/layout/sign-out-button';
+import { BusinessPicker } from '@/components/crm/business-picker';
+import { businessType as presetFor } from '@/lib/business-types';
 
 /**
  * Onboarding.
@@ -38,7 +40,7 @@ type Step = {
 
 const STEPS: Step[] = [
   { id: 'workspace', title: 'Create your workspace', blurb: 'A name and a URL slug.' },
-  { id: 'company', title: 'Describe your company', blurb: 'This becomes the context every agent reasons with.' },
+  { id: 'company', title: 'Describe your business', blurb: 'Its type sets the words, stages and what the AI listens for.' },
   { id: 'connect', title: 'Connect email & calendar', blurb: 'Where the CRM populates itself from.', optional: true },
   { id: 'import', title: 'Import existing CRM data', blurb: 'HubSpot, Salesforce or a CSV.', optional: true },
   { id: 'pipeline', title: 'Configure your pipeline', blurb: 'Stages and entry criteria.', optional: true },
@@ -90,6 +92,7 @@ export function OnboardingFlow({
       workspaceId,
       step: 'connect',
       companyContext: context,
+      ...(context.businessType ? { businessType: context.businessType } : {}),
     });
     setPending(false);
 
@@ -251,6 +254,27 @@ export function OnboardingFlow({
           {step.id === 'company' && (
             <Card>
               <CardBody className="space-y-4 pt-4">
+                <div>
+                  <SectionLabel>What kind of business is it?</SectionLabel>
+                  <p className="mb-3 mt-1 text-2xs text-text-muted text-pretty">
+                    Figbolt uses your words (customers and jobs for a trade, clients and projects for a
+                    studio), sets up matching stages, and listens for what matters in your work.
+                  </p>
+                  <BusinessPicker
+                    value={context.businessType ?? null}
+                    onChange={(key) => {
+                      const p = presetFor(key).prefill;
+                      setContext({
+                        ...context,
+                        businessType: key,
+                        // Only fill what is still empty: never overwrite their words.
+                        whatWeSell: context.whatWeSell?.trim() ? context.whatWeSell : p.whatWeSell || context.whatWeSell,
+                        idealCustomer: context.idealCustomer?.trim() ? context.idealCustomer : p.idealCustomer || context.idealCustomer,
+                      });
+                    }}
+                  />
+                </div>
+
                 <p className="rounded-[var(--radius-md)] border border-accent-border bg-accent-subtle px-3 py-2 text-2xs leading-relaxed text-accent-text text-pretty">
                   These answers become trusted, organisation-level context in every prompt. They are
                   the difference between generic AI output and output that sounds like your company.
@@ -304,7 +328,7 @@ export function OnboardingFlow({
                   />
                 </Field>
 
-                <Button variant="primary" size="lg" onClick={saveCompany} disabled={pending}>
+                <Button variant="primary" size="lg" onClick={saveCompany} disabled={pending || !context.businessType}>
                   {pending && <Spinner className="size-4" />}
                   Save and continue
                   <ArrowRight />

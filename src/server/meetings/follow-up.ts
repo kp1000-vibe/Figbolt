@@ -78,7 +78,7 @@ export async function draftMeetingFollowUp(
   });
   if (!instruction) return null;
 
-  return writeFollowUp(instruction, recipients, lead);
+  return writeFollowUp(ctx, instruction, recipients, lead);
 }
 
 export type FollowUpFacts = {
@@ -124,7 +124,11 @@ export function followUpInstruction(f: FollowUpFacts): string | null {
 }
 
 /** The model's draft, checked. Exported for the eval. */
-export async function draftFromInstruction(instruction: string): Promise<{ subject: string; body: string } | null> {
+export async function draftFromInstruction(
+  instruction: string,
+  /** The business-type line, so a plumber's follow-up reads like a plumber's. */
+  business = '',
+): Promise<{ subject: string; body: string } | null> {
   const result = await getLanguageModel().completeStructured<{ subject: string; body: string }>({
     system: [
       'You draft short, direct follow-up emails after a customer conversation.',
@@ -136,6 +140,7 @@ export async function draftFromInstruction(instruction: string): Promise<{ subje
       '- Close by inviting a correction if anything is wrong.',
     ].join('\n'),
     instruction,
+    workspaceContext: business,
     schema: s.object(
       {
         subject: s.string('Email subject line.'),
@@ -154,8 +159,9 @@ export async function draftFromInstruction(instruction: string): Promise<{ subje
   return { subject, body };
 }
 
-async function writeFollowUp(instruction: string, recipients: Recipient[], lead: Recipient): Promise<MeetingFollowUp | null> {
-  const draft = await draftFromInstruction(instruction);
+async function writeFollowUp(ctx: Ctx, instruction: string, recipients: Recipient[], lead: Recipient): Promise<MeetingFollowUp | null> {
+  const { workspaceBusiness } = await import('../memory/ingest');
+  const draft = await draftFromInstruction(instruction, await workspaceBusiness(ctx));
   if (!draft) return null;
   return { to: recipients.map((r) => r.email), contactId: lead.contactId, firstName: lead.firstName, ...draft };
 }

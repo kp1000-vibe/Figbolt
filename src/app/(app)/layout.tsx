@@ -63,6 +63,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       billing={billing}
       canManageBilling={can(session.role, 'workspace:manage')}
       timeZone={await readTimeZoneCookie()}
+      businessType={session.workspace.businessType}
     >
       {children}
     </AppShell>

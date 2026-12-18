@@ -6,6 +6,8 @@
  * agent-native CRM you arrive with a question or a queue, not to browse tables.
  */
 
+import type { BusinessType } from '@/lib/business-types';
+
 export type NavItem = {
   href: string;
   label: string;
@@ -86,6 +88,21 @@ export const NAV: NavGroup[] = [
 
 /** Flat list, used by the command palette. */
 export const NAV_FLAT: NavItem[] = NAV.flatMap((group) => group.items);
+
+/**
+ * The navigation in this business's own words: an HVAC company sees
+ * Customers, Jobs and Visits, and no Product signals.
+ */
+export function navFor(business: BusinessType): NavGroup[] {
+  const t = business.terms;
+  const rename: Record<string, string> = { '/accounts': t.accounts, '/opportunities': t.deals, '/meetings': t.meetings };
+  return NAV.map((group) => ({
+    ...group,
+    items: group.items
+      .filter((item) => !business.hide.includes(item.href))
+      .map((item) => (rename[item.href] ? { ...item, label: rename[item.href]! } : item)),
+  })).filter((group) => group.items.length > 0);
+}
 
 export function isActive(pathname: string, item: NavItem): boolean {
   if (pathname === item.href) return true;

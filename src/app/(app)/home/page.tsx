@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { businessType } from '@/lib/business-types';
 import { requireCtx } from '@/server/context';
 import { buildBriefing } from '@/server/ai/briefing';
 import { getPipelineSummary, listOpportunities } from '@/server/crm/opportunities';
@@ -39,6 +40,7 @@ export const metadata = { title: 'Home' };
 
 export default async function HomePage() {
   const ctx = await requireCtx();
+  const b = businessType(ctx.session.workspace.businessType);
 
   const [briefing, pipeline, insights, inbox, runs, atRisk, unfiled] = await Promise.all([
     buildBriefing(ctx, ctx.session.user.name),
@@ -63,7 +65,7 @@ export default async function HomePage() {
           </p>
         ) : (
           <p className="mt-1.5 text-sm text-text-muted">
-            Nothing needs your attention right now. Pipeline is quiet and every commitment is on track.
+            Nothing needs your attention right now. Every {b.terms.deal.toLowerCase()} and commitment is on track.
           </p>
         )}
       </header>
@@ -71,18 +73,14 @@ export default async function HomePage() {
       <div className="mt-6">
         <AskInline
           placeholder="Ask anything about your customers or tell Bolt what to do…"
-          suggestions={[
-            'Which deals are most likely to close this month?',
-            'Which customers mentioned SOC 2?',
-            'What objections keep coming up in enterprise deals?',
-          ]}
+          suggestions={b.askExamples}
         />
       </div>
 
       {/* ── Pipeline strip ────────────────────────────────────────────── */}
       <Card className="mt-6">
         <CardBody className="grid grid-cols-2 gap-5 pt-4 sm:grid-cols-3 lg:grid-cols-5">
-          <Stat label="Open pipeline" value={moneyShort(pipeline.openValue)} hint={`${pipeline.openCount} deals`} />
+          <Stat label={`Open ${b.terms.deals.toLowerCase()}`} value={moneyShort(pipeline.openValue)} hint={`${pipeline.openCount} ${b.terms.deals.toLowerCase()}`} />
           <Stat label="Weighted" value={moneyShort(pipeline.weightedValue)} hint="By stage probability" />
           <Stat
             label="At-risk revenue"
@@ -94,7 +92,7 @@ export default async function HomePage() {
           <Stat
             label="Won this quarter"
             value={moneyShort(pipeline.wonValueThisQuarter)}
-            hint={`${pipeline.wonThisQuarter} deals`}
+            hint={`${pipeline.wonThisQuarter} ${b.terms.deals.toLowerCase()}`}
             tone="success"
           />
         </CardBody>
@@ -115,7 +113,7 @@ export default async function HomePage() {
               <EmptyState
                 icon={<CheckCircle />}
                 title="Nothing on fire"
-                description="No stalled deals, overdue commitments or passed forecast dates."
+                description={`No stalled ${b.terms.deals.toLowerCase()}, overdue commitments or passed forecast dates.`}
               />
             ) : (
               <ul className="space-y-2.5">
@@ -225,14 +223,14 @@ export default async function HomePage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Today&rsquo;s meetings</CardTitle>
+              <CardTitle>Today&rsquo;s {b.terms.meetings.toLowerCase()}</CardTitle>
               <Link href="/meetings" className="-mx-1.5 inline-flex min-h-6 items-center px-1.5 text-2xs text-accent-text hover:underline">
                 All
               </Link>
             </CardHeader>
             <CardBody className="pt-0">
               {briefing.meetingsToday.length === 0 ? (
-                <p className="text-xs text-text-subtle">No meetings scheduled today.</p>
+                <p className="text-xs text-text-subtle">No {b.terms.meetings.toLowerCase()} scheduled today.</p>
               ) : (
                 <ul className="space-y-2.5">
                   {briefing.meetingsToday.map((meeting) => (
@@ -295,14 +293,14 @@ export default async function HomePage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>At-risk deals</CardTitle>
+              <CardTitle>At-risk {b.terms.deals.toLowerCase()}</CardTitle>
               <Link href="/opportunities?flag=at_risk" className="-mx-1.5 inline-flex min-h-6 items-center px-1.5 text-2xs text-accent-text hover:underline">
                 All
               </Link>
             </CardHeader>
             <CardBody className="pt-0">
               {atRisk.rows.length === 0 ? (
-                <p className="text-xs text-text-subtle">No open deals are scoring below 45.</p>
+                <p className="text-xs text-text-subtle">No open {b.terms.deals.toLowerCase()} are scoring below 45.</p>
               ) : (
                 <ul className="space-y-3">
                   {atRisk.rows.map((deal) => (

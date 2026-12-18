@@ -1,3 +1,4 @@
+import { businessAiContext } from '@/lib/business-types';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { conversations, messages, workspaces, type SourceRef } from '@/db/schema';
 import { getLanguageModel, getModelForTask } from '@/lib/ai';
@@ -409,6 +410,7 @@ async function loadWorkspaceContext(ctx: Ctx): Promise<string> {
     c?.idealCustomer ? `Ideal customer: ${c.idealCustomer}` : null,
     c?.qualificationCriteria ? `Qualified means: ${c.qualificationCriteria}` : null,
     c?.competitors?.length ? `Competitors: ${c.competitors.join(', ')}` : null,
+    businessAiContext(c?.businessType) || null,
     c?.differentiators ? `Differentiators: ${c.differentiators}` : null,
     `Today: ${new Date().toISOString().slice(0, 10)}`,
   ]

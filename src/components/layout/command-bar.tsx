@@ -4,7 +4,8 @@ import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { Badge, Kbd, Spinner } from '@/components/ui/feedback';
-import { NAV_FLAT } from './nav';
+import { NAV_FLAT, navFor } from './nav';
+import { shellBusiness } from '@/lib/business-shell';
 import { buildPayload, parseCommand, type ParsedCommand } from '@/lib/ux/commands';
 import { invokeToolAction } from '@/app/actions';
 import { useToast } from '@/components/ui/feedback';
@@ -62,7 +63,7 @@ export function CommandBar({ open, onClose }: { open: boolean; onClose: () => vo
   const navMatches = React.useMemo(() => {
     if (!trimmed) return [];
     const q = trimmed.toLowerCase();
-    return NAV_FLAT.filter((item) => item.label.toLowerCase().includes(q)).slice(0, 4);
+    return navFor(shellBusiness()).flatMap((g) => g.items).filter((item) => item.label.toLowerCase().includes(q)).slice(0, 4);
   }, [trimmed]);
 
   React.useEffect(() => {

@@ -140,6 +140,7 @@ const completeSchema = z.object({
   workspaceId: z.string().min(1),
   step: z.string().min(1),
   complete: z.boolean().optional(),
+  businessType: z.string().max(40).optional(),
   companyContext: z
     .object({
       whatWeSell: z.string().trim().max(2000).optional(),
@@ -185,6 +186,13 @@ export async function completeOnboardingAction(input: unknown): Promise<ActionRe
         ...(parsed.data.complete ? { onboardingCompletedAt: new Date() } : {}),
       })
       .where(eq(workspaces.id, parsed.data.workspaceId));
+
+    // The kind of business: its words, its stages and what the AI listens
+    // for. A new workspace has no deals yet, so its stages switch too.
+    if (parsed.data.businessType) {
+      const { applyBusinessType } = await import('@/server/business-setup');
+      await applyBusinessType(db, parsed.data.workspaceId, parsed.data.businessType, { switchStages: true });
+    }
 
     revalidatePath('/onboarding');
     if (parsed.data.complete) revalidatePath('/home');

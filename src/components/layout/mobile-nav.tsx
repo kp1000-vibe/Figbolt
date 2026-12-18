@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { LogoTile } from '@/components/brand/logo';
-import { NAV_FLAT, isActive, type NavItem } from './nav';
+import { navFor, isActive, type NavItem } from './nav';
+import { shellBusiness } from '@/lib/business-shell';
 import { ChevronLeft, NavIcon, Search } from './icons';
 import type { NavCounts } from './sidebar';
 
@@ -28,12 +29,16 @@ const SUNSET = 'linear-gradient(160deg, #3f4a8f 0%, #7a6aa0 38%, #b57f9c 66%, #e
 
 type Tab = { href: string; label: string; icon: NavItem['icon']; match?: string[] };
 
-const TABS: Tab[] = [
-  { href: '/home', label: 'Home', icon: 'home' },
-  { href: '/accounts', label: 'Accounts', icon: 'building', match: ['/accounts', '/contacts', '/opportunities'] },
-  { href: '/ask', label: 'Ask Bolt', icon: 'sparkles' },
-  { href: '/meetings', label: 'Meetings', icon: 'calendar' },
-];
+/** The tabs, in this business's words (Customers and Visits for a trade). */
+function tabsFor(): Tab[] {
+  const t = shellBusiness().terms;
+  return [
+    { href: '/home', label: 'Home', icon: 'home' },
+    { href: '/accounts', label: t.accounts, icon: 'building', match: ['/accounts', '/contacts', '/opportunities'] },
+    { href: '/ask', label: 'Ask Bolt', icon: 'sparkles' },
+    { href: '/meetings', label: t.meetings, icon: 'calendar' },
+  ];
+}
 
 const GROUPING_SEGMENTS = new Set(['runs', 'transcript', 'email']);
 
@@ -46,7 +51,7 @@ function parentOf(pathname: string): { href: string; label: string } | null {
   // (/agents/x/runs/y): going "up" to one would be a dead link.
   while (up.length > 1 && GROUPING_SEGMENTS.has(up[up.length - 1]!)) up.pop();
   const href = `/${up.join('/')}`;
-  const section = NAV_FLAT.find((item) => item.href === `/${parts[0]}`);
+  const section = navFor(shellBusiness()).flatMap((g) => g.items).find((item) => item.href === `/${parts[0]}`);
   return { href, label: parts.length === 2 && section ? section.label : 'Back' };
 }
 
@@ -123,6 +128,7 @@ export function MobileTabBar({
   onOpenMenu: () => void;
 }) {
   const pathname = usePathname();
+  const TABS = tabsFor();
   const onTab = TABS.some((tab) => tabActive(pathname, tab));
   const waiting = counts.inbox + counts.approvals;
 

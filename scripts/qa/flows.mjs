@@ -327,13 +327,25 @@ await flow('signup-onboarding', async () => {
   const nameInput = p2.locator('input[placeholder="Northwind Labs"]'); if (await nameInput.count()) await nameInput.fill('QA Sweep Co');
   let steps = 0;
   while (/onboarding/.test(p2.url()) && steps < 10) {
+    // The business step: an HVAC company.
+    const hvac = p2.getByRole('radio', { name: /^HVAC/ });
+    if (await hvac.count() && !(await hvac.isChecked())) { await hvac.check(); await p2.waitForTimeout(300); }
     const next = p2.getByRole('button', { name: /Continue|Next|Create workspace|Finish|Skip|Start|Go to/i }).last();
     if (!(await next.count())) break; await next.click().catch(() => {}); await p2.waitForTimeout(3500); steps++;
   }
   await p2.screenshot({ path: `${OUT}/onboarding-end.png` });
-  const landed = new URL(p2.url()).pathname; await c2.close();
+  const landed = new URL(p2.url()).pathname;
+  expect(landed === '/home', `ended on ${landed} after ${steps} steps; buttons seen: ${btns.slice(0, 8).join(' / ')}`);
+  // An HVAC company sees its own words, sections and stages.
+  const nav = await p2.locator('[aria-label="Main navigation"]').innerText().catch(() => '');
+  expect(/Customers/.test(nav) && /Jobs/.test(nav) && /Visits/.test(nav), 'navigation not in trade words: ' + nav.replace(/\s+/g, ' ').slice(0, 200));
+  expect(!/Product signals/.test(nav), 'a trade still sees Product signals');
+  await p2.goto(BASE + '/opportunities', { waitUntil: 'domcontentloaded', timeout: 120000 }); await p2.waitForTimeout(1500);
+  const board = await p2.locator('main').innerText();
+  expect(/Jobs/.test(board) && /Quote sent/.test(board) && /Visit booked/.test(board), 'jobs board missing trade stages');
+  await c2.close();
   if (errs2.length) throw new Error('errors: ' + errs2.join('; '));
-  expect(landed === '/home', `ended on ${landed} after ${steps} steps; buttons seen: ${btns.slice(0, 8).join(' / ')}`); return `${steps} steps`;
+  return `${steps} steps, HVAC words and stages`;
 });
 await flow('sign-out', async () => {
   const c2 = await browser.newContext({ storageState: await ctx.storageState() }); const p2 = await c2.newPage();

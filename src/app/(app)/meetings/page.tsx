@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { businessType } from '@/lib/business-types';
 import { requireCtx } from '@/server/context';
 import { listMeetings, meetingCounts } from '@/server/crm/meetings';
 import { PageShell } from '@/components/layout/app-shell';
@@ -11,7 +12,10 @@ import { transcriptionAvailable } from '@/server/meetings/transcribe';
 import { NavIcon } from '@/components/layout/icons';
 import { number, shortDate, timeOfDay } from '@/lib/utils';
 
-export const metadata = { title: 'Meetings' };
+export async function generateMetadata() {
+  const { titleFor } = await import('@/server/business');
+  return titleFor('meetings');
+}
 
 export default async function MeetingsPage({
   searchParams,
@@ -20,6 +24,7 @@ export default async function MeetingsPage({
 }) {
   const params = await searchParams;
   const ctx = await requireCtx();
+  const b = businessType(ctx.session.workspace.businessType);
 
   const [meetings, counts, choices] = await Promise.all([
     listMeetings(ctx, { query: params['q'], bucket: params['bucket'], limit: 100 }),
@@ -30,7 +35,7 @@ export default async function MeetingsPage({
   return (
     <PageShell>
       <PageHeader
-        title="Meetings"
+        title={b.terms.meetings}
         description={`${number(counts.total)} recorded · ${number(counts.past)} with intelligence extracted from the transcript`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
