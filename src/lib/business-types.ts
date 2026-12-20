@@ -82,6 +82,15 @@ const PROJECT_STAGES: StagePreset[] = [
   { name: 'Lost', probability: 0, type: 'lost', color: COLORS.lost, entryCriteria: 'The client chose not to proceed.' },
 ];
 
+const PHOTO_STAGES: StagePreset[] = [
+  { name: 'Enquiry', probability: 10, type: 'open', color: COLORS.new, entryCriteria: 'Someone has asked about a shoot, with a date or an occasion.' },
+  { name: 'Consultation', probability: 30, type: 'open', color: COLORS.mid, entryCriteria: 'You have talked through the date, the place and what they want.' },
+  { name: 'Quote sent', probability: 50, type: 'open', color: COLORS.quote, entryCriteria: 'A package and price are in writing with the client.' },
+  { name: 'Date held', probability: 80, type: 'open', color: COLORS.late, entryCriteria: 'The client has said yes; contract or deposit pending.' },
+  { name: 'Booked', probability: 100, type: 'won', color: COLORS.won, entryCriteria: 'The contract is signed and the deposit is paid.' },
+  { name: 'Lost', probability: 0, type: 'lost', color: COLORS.lost, entryCriteria: 'The client booked someone else, or the date was not free.' },
+];
+
 const SALES_STAGES: StagePreset[] = [
   { name: 'Discovery', probability: 10, type: 'open', color: COLORS.new, entryCriteria: 'A named owner has described a real, current problem.' },
   { name: 'Evaluation', probability: 30, type: 'open', color: COLORS.mid, entryCriteria: 'Technical fit confirmed; security or IT review under way.' },
@@ -188,6 +197,20 @@ export const BUSINESS_TYPES: BusinessType[] = [
     hide: TRADE_HIDE,
     suggested: ['pocket', 'google_calendar', 'gmail'],
     prefill: { whatWeSell: 'Kitchen, bath and whole-home remodels and additions.', idealCustomer: 'Homeowners planning a renovation in the next six months.' },
+  },
+  {
+    key: 'photography',
+    label: 'Photography',
+    group: 'Professional services',
+    blurb: 'Weddings, portraits, events and commercial shoots.',
+    terms: { ...CLIENT_TERMS, deal: 'Shoot', deals: 'Shoots', pipeline: 'Shoots board' },
+    stages: PHOTO_STAGES,
+    aiFocus:
+      'This is a photography business serving couples, families and companies. From each conversation, note the type of shoot (wedding, engagement, portrait, newborn, event, product), the date and whether it is flexible, the location, how many people and hours, the package and price discussed, whether the deposit and contract are done, must-have shots, who else decides or pays, and what was promised: gallery date, number of edited photos, prints or albums, and usage rights for commercial work. Follow-ups are warm and personal: confirm the date and place, and say what the client needs to do to hold it.',
+    askExamples: ['Which quotes are still waiting on an answer?', 'Who has not paid a deposit yet?', 'Which galleries have I promised, and when?'],
+    hide: ['/product-signals', '/prospecting'],
+    suggested: ['instagram', 'google_calendar', 'gmail'],
+    prefill: { whatWeSell: 'Wedding, portrait, event and commercial photography, with edited galleries and albums.', idealCustomer: 'Couples, families and local businesses planning a shoot.' },
   },
   {
     key: 'interior_design',

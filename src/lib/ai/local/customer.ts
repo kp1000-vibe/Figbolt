@@ -58,7 +58,7 @@ const GENERIC_SPEAKER = /^(speaker|spk|unknown|participant|guest)\b/i;
  */
 const PERSON = "([A-Z][a-z]+(?:\\s[A-Z][a-z'-]+)?)";
 const NARRATED = new RegExp(
-  `\\b(?:with|met|called|saw|emailed|visited|to|and)\\s+${PERSON}` +
+  `\\b(?:[Ww]ith|[Mm]et|[Cc]alled|[Ss]aw|[Ee]mailed|[Vv]isited|to|and)\\s+${PERSON}` +
     `(?:,?\\s+(?:who is\\s+|who's\\s+|is\\s+)?(?:the|their|a|an)\\s+([a-z][a-zA-Z&/ -]{2,50}?))?` +
     `,?\\s+(?:from|at|of|with)\\s+${COMPANY}`,
   'g',

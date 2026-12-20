@@ -137,7 +137,7 @@ export async function identifyMeetingCustomer(ctx: Ctx, meetingId: string): Prom
 
   const suggestion = clean(result.value, team);
   // A plumber's customer is a person at an address, not a company.
-  const homeowner = /serving homeowners/.test(business) && !suggestion.companyName ? suggestion.people[0]?.name : undefined;
+  const homeowner = /serving (?:homeowners|couples)/.test(business) && !suggestion.companyName ? suggestion.people[0]?.name : undefined;
   if (homeowner?.includes(' ')) suggestion.companyName = homeowner;
   const match = await matchAccount(ctx, suggestion);
   suggestion.matchedAccountId = match?.id ?? null;

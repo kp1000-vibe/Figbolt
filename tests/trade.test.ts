@@ -144,6 +144,34 @@ describe('an HVAC company', () => {
   });
 });
 
+describe('a photographer', () => {
+  let h: Harness;
+  beforeAll(async () => {
+    h = await createHarness();
+    await applyBusinessType(h.db, h.workspaceId, 'photography', { switchStages: false });
+  });
+  afterAll(async () => h.cleanup());
+
+  const customerOf = async (text: string) => {
+    const r = await saveVoiceMemo(h.ctxFor('owner'), { text });
+    const [m] = await h.db.select().from(meetings).where(eq(meetings.id, r.meetingId));
+    return m!.intelligence?.customer?.companyName;
+  };
+
+  it('files a person as the client, and still prefers a company when there is one', async () => {
+    expect(await customerOf('Met Priya Shah about her wedding in June. She wants eight hours and an album. I will send the quote tomorrow.')).toBe('Priya Shah');
+    expect(await customerOf('Met Dana Reed from Brightwater Hotels about a product shoot. I will send the quote tomorrow.')).toMatch(/Brightwater/);
+  });
+
+  it('speaks of shoots and quotes, with no property card', () => {
+    const b = businessType('photography');
+    expect(b.terms).toMatchObject({ accounts: 'Clients', deals: 'Shoots' });
+    expect(b.stages.map((s) => s.name)).toContain('Quote sent');
+    expect(b.aiFocus).toMatch(/deposit/);
+    expect(isTrade('photography')).toBe(false);
+  });
+});
+
 describe('signing up', () => {
   let h: Harness;
   beforeAll(async () => {

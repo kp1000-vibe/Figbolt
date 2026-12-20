@@ -321,7 +321,7 @@ await flow('signup-onboarding', async () => {
   // The type of business is asked for right here, and is required.
   const kind = p2.locator('select[name="businessType"]'); expect(await kind.count(), 'sign-up does not ask for the type of business');
   expect(await kind.evaluate((el) => el.required && !el.value), 'the type of business is optional or pre-chosen');
-  for (const t of ['hvac', 'plumbing', 'electrical']) expect(await kind.locator(`option[value="${t}"]`).count(), `sign-up does not offer ${t}`);
+  for (const t of ['hvac', 'plumbing', 'electrical', 'photography']) expect(await kind.locator(`option[value="${t}"]`).count(), `sign-up does not offer ${t}`);
   expect(await p2.locator('a[href^="mailto:figboltcrm@gmail.com"]').count(), 'sign-up has no way to ask for help');
   await kind.selectOption('hvac'); await p2.locator('input[name="businessName"]').fill('QA Heating & Air');
   await p2.locator('input[name="name"]').fill('Qa Tester'); await p2.locator('input[type="email"]').fill(`qa-${Date.now()}@example.test`); await p2.locator('input[type="password"]').fill('qa-sweep-Passw0rd!');

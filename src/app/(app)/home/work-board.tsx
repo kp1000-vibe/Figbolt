@@ -12,7 +12,8 @@ import { moneyShort, relativeTime } from '@/lib/utils';
  */
 export function WorkBoardCard({ business, board }: { business: BusinessType; board: WorkBoard }) {
   const trade = isTrade(business.key);
-  const quoteWord = trade ? 'Quotes' : 'Proposals';
+  // The word this business uses for its own stage.
+  const quoteWord = business.stages.some((s) => /quote/i.test(s.name)) ? 'Quotes' : 'Proposals';
 
   return (
     <Card className="mt-6">
