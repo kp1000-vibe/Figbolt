@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Bodoni_Moda } from 'next/font/google';
 import Link from 'next/link';
 import { LogoTile } from '@/components/brand/logo';
-import { MARKETING_LINKS } from '@/components/marketing/site-chrome';
+import { LegalLinks, MARKETING_LINKS } from '@/components/marketing/site-chrome';
 import { VisitBeacon } from '@/components/marketing/visit-beacon';
 import { getCurrentUser } from '@/lib/auth/session';
 import { absoluteUrl, productJsonLd, jsonLdScript, HOME_FAQS, SITE } from '@/lib/seo';
@@ -636,6 +636,7 @@ export default async function LandingPage() {
         </nav>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <Brand />
+          <LegalLinks />
           <p className="text-2xs text-text-subtle">
             Sweet deals, lightning fast. &middot; The AI-native CRM for small businesses and solopreneurs. &middot; Demo data is fictional.
           </p>

@@ -82,15 +82,22 @@ export function SiteFooter({ note }: { note?: string }) {
           <span className="text-2xs text-text-subtle">
             {SITE.name} — the AI-native CRM for small businesses and solopreneurs.
           </span>
-          <nav aria-label="Legal" className="flex flex-wrap gap-x-4 gap-y-1">
-            <Link href="/privacy" className="text-2xs text-text-subtle hover:text-accent-text">Privacy</Link>
-            <Link href="/terms" className="text-2xs text-text-subtle hover:text-accent-text">Terms</Link>
-            <Link href="/delete-account" className="text-2xs text-text-subtle hover:text-accent-text">Delete account</Link>
-            <a href={supportLink()} className="text-2xs text-text-subtle hover:text-accent-text">Help: {SUPPORT_EMAIL}</a>
-          </nav>
+          <LegalLinks />
           {note && <span className="text-2xs text-text-subtle">{note}</span>}
         </div>
       </div>
     </footer>
+  );
+}
+
+/** Privacy, terms, account deletion and help: in every public footer. */
+export function LegalLinks() {
+  return (
+    <nav aria-label="Legal" className="flex flex-wrap gap-x-4 gap-y-1">
+      <Link href="/privacy" className="text-2xs text-text-subtle hover:text-accent-text">Privacy</Link>
+      <Link href="/terms" className="text-2xs text-text-subtle hover:text-accent-text">Terms</Link>
+      <Link href="/delete-account" className="text-2xs text-text-subtle hover:text-accent-text">Delete account</Link>
+      <a href={supportLink()} className="text-2xs text-text-subtle hover:text-accent-text">Help: {SUPPORT_EMAIL}</a>
+    </nav>
   );
 }
