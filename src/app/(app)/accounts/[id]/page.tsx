@@ -19,6 +19,10 @@ import {
 import { AskInline } from '@/components/ai/ask-inline';
 import { HealthPanel } from '@/components/ai/health-panel';
 import { AccountTabs } from './tabs';
+import { PropertyCard } from './property-card';
+import { businessType } from '@/lib/business-types';
+import { isTrade } from '@/lib/trade';
+import { propertyOf } from '@/server/trade';
 import { AccountHeaderActions } from './header-actions';
 import { ApprovalCard } from '@/components/ai/approval-card';
 import { ownMailbox, pendingApprovalsForAccount } from '@/server/integrations/mail-search';
@@ -49,7 +53,10 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
     throw err;
   }
 
-  const [timeline, graph, mailbox, waiting] = await Promise.all([
+  const b = businessType(ctx.session.workspace.businessType);
+  const trade = isTrade(b.key);
+  const [property, timeline, graph, mailbox, waiting] = await Promise.all([
+    trade ? propertyOf(ctx, id) : Promise.resolve(null),
     getAccountTimeline(ctx, id, { limit: 120 }),
     getRelationshipGraph(ctx, id),
     ownMailbox(ctx),
@@ -69,7 +76,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
         <div className="min-w-0">
           <nav className="mb-1.5 flex items-center gap-1.5 text-2xs text-text-subtle">
             <Link href="/accounts" className="hover:text-text">
-              Accounts
+              {b.terms.accounts}
             </Link>
             <span>/</span>
             <span className="text-text-muted">{account.name}</span>
@@ -121,6 +128,16 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
         />
       </div>
 
+      {/* ── The property, first: an urgent call must not sit below paperwork ── */}
+      {property && (
+        <div className="mt-5">
+          <PropertyCard
+            accountId={account.id}
+            rows={Object.fromEntries(Object.entries(property).map(([k, f]) => [k, { value: f.value, quote: f.quote, manual: f.source === 'manual' }]))}
+          />
+        </div>
+      )}
+
       {/* ── Changes waiting for a person ──────────────────────────────── */}
       {waiting.length > 0 && (
         <section className="mt-5" aria-label="Waiting for your approval">
@@ -159,8 +176,16 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
               <HealthScore score={account.healthScore} />
             </div>
           </div>
-          <Stat label="Open pipeline" value={moneyShort(openPipeline)} hint={`${detail.opportunities.filter((o) => o.status === 'open').length} deals`} />
-          <Stat label="Committed ARR" value={moneyShort(account.currentArr)} />
+          <Stat label={`Open ${b.terms.deals.toLowerCase()}`} value={moneyShort(openPipeline)} hint={`${detail.opportunities.filter((o) => o.status === 'open').length} open`} />
+          {b.group === 'Other' ? (
+            <Stat label="Committed ARR" value={moneyShort(account.currentArr)} />
+          ) : (
+            <Stat
+              label="Work completed"
+              value={moneyShort(detail.opportunities.filter((o) => o.status === 'won').reduce((sum, o) => sum + o.value, 0))}
+              hint={`${detail.opportunities.filter((o) => o.status === 'won').length} ${b.terms.deals.toLowerCase()}`}
+            />
+          )}
           <Stat
             label="Interactions (90d)"
             value={number(detail.engagement.total)}
@@ -190,7 +215,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
           <Stat
             label="Last contact"
             value={relativeTime(account.lastInteractionAt)}
-            hint={detail.engagement.meetings > 0 ? `${detail.engagement.meetings} meetings` : undefined}
+            hint={detail.engagement.meetings > 0 ? `${detail.engagement.meetings} ${b.terms.meetings.toLowerCase()}` : undefined}
             tone={
               account.lastInteractionAt &&
               Date.now() - account.lastInteractionAt.getTime() > 30 * 86_400_000
@@ -209,7 +234,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
           scopeId={account.id}
           scopeLabel={account.name}
           suggestions={[
-            `What is blocking the ${account.name} deal?`,
+            trade ? `What equipment does ${account.name} have?` : `What is blocking the ${account.name} ${b.terms.deal.toLowerCase()}?`,
             `What did we commit to ${account.name}?`,
             `What should I do next with ${account.name}?`,
           ]}
@@ -273,21 +298,21 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
           className="mt-6"
           icon={<NavIcon name="sparkles" />}
           title="No customer memory yet"
-          description="Memory is built from recorded emails, meetings and notes. Once there are interactions on this account it will appear here."
+          description="Memory is built from calls, emails, recordings and notes. It appears here after the first one."
         />
       )}
 
       {/* ── Health rationale ──────────────────────────────────────────── */}
       <div className="mt-5">
         <HealthPanel
-          title="Account health"
+          title={`${b.terms.account} health`}
           score={account.healthScore}
           rationale={account.healthRationale}
         />
       </div>
 
       {/* ── Product usage + support ───────────────────────────────────── */}
-      <UsagePanel ctx={ctx} accountId={id} />
+      {b.group === 'Other' && <UsagePanel ctx={ctx} accountId={id} />}
 
       {/* ── Tabs ──────────────────────────────────────────────────────── */}
       <div className="mt-6">

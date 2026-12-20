@@ -38,7 +38,7 @@ PLANS
 Free to start, with a monthly allowance of conversations and emails read by AI. Paid plans for solo users and teams, billed on figbolt.com.
 
 **Category:** Business
-**Contact email:** the address in `src/lib/legal.ts` (must be a mailbox you read)
+**Contact email:** figboltcrm@gmail.com (set in `src/lib/legal.ts`)
 **Website:** https://figbolt.com
 **Privacy policy:** https://figbolt.com/privacy
 

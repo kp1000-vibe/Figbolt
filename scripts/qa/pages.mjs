@@ -9,7 +9,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium, devices } from 'playwright';
 import { signedInContext } from '../lib/demo-session.mjs';
-const BASE = process.env.QA_BASE ?? 'http://localhost:3400';
+const BASE = process.env.QA_BASE ?? 'http://localhost:3410';
 const OUT = process.argv[2] ?? '.qa';
 mkdirSync(OUT, { recursive: true });
 

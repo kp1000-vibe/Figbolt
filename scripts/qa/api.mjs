@@ -5,7 +5,7 @@
  *
  *   npm run qa:api          (needs `npm run qa:serve` running)
  */
-const BASE = process.env.QA_BASE ?? 'http://localhost:3400';
+const BASE = process.env.QA_BASE ?? 'http://localhost:3410';
 
 // Safety: this harness signs in and creates records. It only ever runs
 // against a local server, never a deployed site.

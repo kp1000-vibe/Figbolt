@@ -14,7 +14,7 @@
 import { chromium } from 'playwright';
 import { signedInContext } from '../lib/demo-session.mjs';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-const BASE = process.env.QA_BASE ?? 'http://localhost:3400';
+const BASE = process.env.QA_BASE ?? 'http://localhost:3410';
 const OUT = process.argv[2] ?? '.qa';
 const ONLY = process.argv[3];
 mkdirSync(OUT, { recursive: true });
@@ -318,10 +318,17 @@ await flow('signup-onboarding', async () => {
   const c2 = await browser.newContext({ viewport: { width: 1280, height: 900 } }); const p2 = await c2.newPage();
   const errs2 = []; p2.on('pageerror', (e) => errs2.push(String(e).slice(0, 150))); p2.on('response', (r) => { if (r.status() >= 500) errs2.push('http ' + r.status() + ' ' + r.url().replace(BASE, '')); });
   await p2.goto(BASE + '/signup', { waitUntil: 'domcontentloaded', timeout: 120000 }); await p2.waitForTimeout(1500);
+  // The type of business is asked for right here, and is required.
+  const kind = p2.locator('select[name="businessType"]'); expect(await kind.count(), 'sign-up does not ask for the type of business');
+  expect(await kind.evaluate((el) => el.required && !el.value), 'the type of business is optional or pre-chosen');
+  for (const t of ['hvac', 'plumbing', 'electrical']) expect(await kind.locator(`option[value="${t}"]`).count(), `sign-up does not offer ${t}`);
+  expect(await p2.locator('a[href^="mailto:figboltcrm@gmail.com"]').count(), 'sign-up has no way to ask for help');
+  await kind.selectOption('hvac'); await p2.locator('input[name="businessName"]').fill('QA Heating & Air');
   await p2.locator('input[name="name"]').fill('Qa Tester'); await p2.locator('input[type="email"]').fill(`qa-${Date.now()}@example.test`); await p2.locator('input[type="password"]').fill('qa-sweep-Passw0rd!');
   await p2.locator('button[type="submit"]').click(); await p2.waitForURL(/onboarding/, { timeout: 60000 });
   await p2.waitForTimeout(2000); await p2.screenshot({ path: `${OUT}/onboarding-1.png` });
   const text = await p2.locator('body').innerText();
+  expect(/Describe your business/.test(text), 'onboarding asks again for what sign-up already knows');
   const btns = (await p2.locator('button').allInnerTexts()).map((b) => b.replace(/\s+/g, ' ').trim()).filter(Boolean);
   // workspace name step
   const nameInput = p2.locator('input[placeholder="Northwind Labs"]'); if (await nameInput.count()) await nameInput.fill('QA Sweep Co');
@@ -330,7 +337,7 @@ await flow('signup-onboarding', async () => {
     // The business step: an HVAC company.
     const hvac = p2.getByRole('radio', { name: /^HVAC/ });
     if (await hvac.count() && !(await hvac.isChecked())) { await hvac.check(); await p2.waitForTimeout(300); }
-    const next = p2.getByRole('button', { name: /Continue|Next|Create workspace|Finish|Skip|Start|Go to/i }).last();
+    const next = p2.getByRole('button', { name: /Continue|Next|Create my profile|Create workspace|Finish|Skip|Start|Go to/i }).last();
     if (!(await next.count())) break; await next.click().catch(() => {}); await p2.waitForTimeout(3500); steps++;
   }
   await p2.screenshot({ path: `${OUT}/onboarding-end.png` });
@@ -343,9 +350,32 @@ await flow('signup-onboarding', async () => {
   await p2.goto(BASE + '/opportunities', { waitUntil: 'domcontentloaded', timeout: 120000 }); await p2.waitForTimeout(1500);
   const board = await p2.locator('main').innerText();
   expect(/Jobs/.test(board) && /Quote sent/.test(board) && /Visit booked/.test(board), 'jobs board missing trade stages');
+  // The trade at work: dictate a visit, file the homeowner, see the job details.
+  await p2.goto(BASE + '/share?memo=1', { waitUntil: 'domcontentloaded', timeout: 120000 });
+  const memo = p2.locator('[role="dialog"]'); await memo.waitFor({ timeout: 20000 });
+  await memo.locator('textarea').fill('Saw Maria Lopez at 18 Maple Street this morning. There is no heat in the house. It is a Trane furnace, about fifteen years old. She asked about a maintenance plan. I will send her the quote by Friday.');
+  await memo.getByRole('button', { name: 'Save and update' }).click(); await p2.waitForURL(/meetings\/mtg_/, { timeout: 90000 });
+  await p2.getByRole('button', { name: 'Create Maria Lopez and file' }).click({ timeout: 20000 });
+  const customer = p2.locator('main a[href^="/accounts/acc_"]').first(); await customer.waitFor({ timeout: 30000 });
+  await customer.click(); await p2.waitForURL(/accounts\/acc_/, { timeout: 30000 });
+  await p2.getByText('Property and equipment').first().waitFor({ timeout: 20000 });
+  const prop = await p2.locator('main').innerText();
+  for (const want of ['Urgent: No heat', '18 Maple Street', 'Trane furnace', 'Wants one']) expect(prop.includes(want), `customer page is missing "${want}"`);
+  expect(!/Committed ARR/.test(prop), 'an HVAC customer still shows ARR');
+  await p2.screenshot({ path: `${OUT}/trade-customer.png` });
+  await p2.goto(BASE + '/home', { waitUntil: 'domcontentloaded', timeout: 120000 }); await p2.waitForTimeout(1500);
+  const day = await p2.locator('main').innerText();
+  expect(/HVAC: what needs you/.test(day) && /Maria Lopez/.test(day) && /No heat/.test(day), 'the urgent call is not on the work board');
+  await p2.screenshot({ path: `${OUT}/trade-home.png` });
+  await p2.setViewportSize({ width: 390, height: 844 }); await p2.waitForTimeout(600);
+  expect(await p2.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 2, 'the work board overflows on a phone');
+  await p2.setViewportSize({ width: 1280, height: 900 });
+  await p2.goto(customer.page().url().replace(/\/home.*/, '/accounts'), { waitUntil: 'domcontentloaded' });
+  await p2.locator('main a[href^="/accounts/acc_"]').first().click(); await p2.waitForURL(/accounts\/acc_/);
+  await p2.getByRole('button', { name: 'Mark handled' }).click(); await p2.getByText('Urgent: No heat').waitFor({ state: 'detached', timeout: 20000 });
   await c2.close();
   if (errs2.length) throw new Error('errors: ' + errs2.join('; '));
-  return `${steps} steps, HVAC words and stages`;
+  return `${steps} steps, HVAC words, stages, property card and work board`;
 });
 await flow('sign-out', async () => {
   const c2 = await browser.newContext({ storageState: await ctx.storageState() }); const p2 = await c2.newPage();

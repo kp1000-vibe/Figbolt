@@ -24,6 +24,11 @@ async function main() {
     console.error('No demo workspace. Run `npm run setup` first.');
     process.exit(1);
   }
+  // The journeys read the demo in its own words (deals, meetings), so undo a
+  // business type someone picked while trying the app by hand.
+  const { businessType: _picked, ...context } = workspace.companyContext ?? {};
+  await db.update(workspaces).set({ companyContext: context }).where(eq(workspaces.id, workspace.id));
+
   const [member] = await db
     .select({ id: users.id, name: users.name })
     .from(workspaceMembers)

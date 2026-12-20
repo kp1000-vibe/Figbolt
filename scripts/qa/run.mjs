@@ -14,16 +14,17 @@
  *   7. api        every endpoint without credentials, plus security headers
  *   8. timezone   times shown on the reader's clock, with the server in UTC
  *
- * Everything runs against the local demo database (./.pglite) with the
+ * Everything runs against its own freshly seeded demo database (.qa/pglite,
+ * on its own port, so an app open on the usual one is neither tested by
+ * mistake nor disturbed) with the
  * offline AI engine, whatever .env says: DATABASE_URL, the model router and
  * every provider key are blanked for the child processes, so this can never
  * touch production data, call a paid model, or send anything off the machine.
- * Run `npm run setup` once first to create and seed the local database.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 
-const PORT = process.env.QA_PORT ?? '3400';
+const PORT = process.env.QA_PORT ?? '3410';
 const BASE = `http://localhost:${PORT}`;
 const OUT = '.qa';
 const quick = process.argv.includes('quick');
@@ -32,6 +33,7 @@ const quick = process.argv.includes('quick');
 const SAFE_ENV = {
   ...process.env,
   DATABASE_URL: '',
+  PGLITE_DIR: `${OUT}/pglite`,
   JEV_ROUTER: 'off',
   AI_PROVIDER: 'local',
   EMBEDDING_PROVIDER: 'local',
@@ -91,6 +93,7 @@ if (!quick && (await portInUse())) {
 }
 
 mkdirSync(OUT, { recursive: true });
+rmSync(SAFE_ENV.PGLITE_DIR, { recursive: true, force: true });
 const results = [];
 const step = async (label, command, args) => {
   console.log(`\n━━ ${label} ━━`);
@@ -101,14 +104,19 @@ const step = async (label, command, args) => {
 
 await step('types', 'npx', ['tsc', '--noEmit']);
 await step('tests', 'npx', ['vitest', 'run']);
-await step('migrate local database', 'npx', ['tsx', 'src/db/migrate.ts']);
+await step('create the demo database', 'npx', ['tsx', 'src/db/migrate.ts']);
+await step('seed the demo workspace', 'npx', ['tsx', 'src/db/seed/index.ts']);
 await step('evals', 'npx', ['tsx', 'src/db/evaluate-cli.ts', '--no-propose']);
 
 if (!quick) {
   const built = await step('build', 'npx', ['next', 'build']);
   // Before the server starts: the local database allows one process at a time.
   await step('seed a fresh recording', 'npx', ['tsx', 'scripts/qa/seed.ts']);
-  if (built) {
+  // Something may have taken the port while the build ran; testing that
+  // instead of this build is worse than not testing at all.
+  if (built && (await portInUse())) {
+    results.push({ label: `port ${PORT} was taken during the build`, ok: false });
+  } else if (built) {
     const server = run('server', 'npx', ['next', 'start', '-p', PORT], { background: true });
     try {
       if (await waitForServer()) {

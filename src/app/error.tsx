@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/primitives';
+import { SUPPORT_EMAIL, supportLink } from '@/lib/legal';
 
 /**
  * Root error boundary.
@@ -35,6 +36,12 @@ export default function GlobalError({
       {error.digest && (
         <p className="mt-3 font-mono text-2xs text-text-subtle">Reference: {error.digest}</p>
       )}
+      <p className="mt-3 text-xs text-text-muted">
+        Still stuck? Email{' '}
+        <a className="text-accent-text underline" href={supportLink(error.digest ? `Figbolt error ${error.digest}` : 'Figbolt error')}>
+          {SUPPORT_EMAIL}
+        </a>
+      </p>
       <div className="mt-6 flex gap-2">
         <Button variant="primary" size="md" onClick={reset}>
           Try again

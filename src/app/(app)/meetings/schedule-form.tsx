@@ -1,5 +1,6 @@
 'use client';
 
+import { shellBusiness } from '@/lib/business-shell';
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, Field, Input, Select, Textarea } from '@/components/ui/primitives';
@@ -31,7 +32,7 @@ export function ScheduleMeetingButton({
   return (
     <>
       <Button variant="primary" onClick={() => setOpen(true)}>
-        Schedule meeting
+        Schedule {shellBusiness().terms.meeting.toLowerCase()}
       </Button>
       {open && (
         <ScheduleModal
@@ -92,14 +93,14 @@ function ScheduleModal({
     setPending(false);
 
     if (result.ok) {
-      toast({ tone: 'success', title: 'Meeting scheduled', description: result.message });
+      toast({ tone: 'success', title: `${shellBusiness().terms.meeting} scheduled`, description: result.message });
       router.refresh();
       onClose();
     }
   };
 
   return (
-    <Modal open onClose={onClose} title="Schedule a meeting">
+    <Modal open onClose={onClose} title={`Schedule a ${shellBusiness().terms.meeting.toLowerCase()}`}>
       <form action={onSubmit} className="space-y-4">
         <Field label="Title">
           <Input

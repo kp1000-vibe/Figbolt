@@ -63,6 +63,9 @@ const NARRATED = new RegExp(
     `,?\\s+(?:from|at|of|with)\\s+${COMPANY}`,
   'g',
 );
+/** "Saw Maria Lopez about the furnace": first and last name, after a meeting verb. */
+const HOMEOWNER = /\b(?:[Ww]ith|[Mm]et|[Cc]alled|[Ss]aw|[Vv]isited|[Qq]uoted)\s+([A-Z][a-z]+\s[A-Z][a-z'-]+)\b(?!\s+(?:Street|St|Avenue|Ave|Road|Rd|Drive|Dr|Lane|Ln|Inc|LLC|Ltd|Co)\b)/;
+
 function guessNarrated(utterances: Utterance[]): LocalCustomerGuess {
   let companyName = '';
   const people: LocalCustomerGuess['people'] = [];
@@ -78,6 +81,12 @@ function guessNarrated(utterances: Utterance[]): LocalCustomerGuess {
         people.push({ name, title: title ? title.charAt(0).toUpperCase() + title.slice(1) : '', email: '' });
       }
     }
+  }
+
+  // No company named: a homeowner, met by their full name.
+  if (!companyName) {
+    const m = utterances.map((u) => HOMEOWNER.exec(u.text)).find(Boolean);
+    if (m) people.push({ name: m[1]!, title: '', email: '' });
   }
 
   const emails = [...new Set(utterances.flatMap((u) => u.text.match(EMAIL) ?? []).map((e) => e.toLowerCase()))];

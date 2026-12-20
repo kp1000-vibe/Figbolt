@@ -1,3 +1,4 @@
+import { termsFor } from '@/lib/business-types';
 import Link from 'next/link';
 import { requireCtx } from '@/server/context';
 import { getContactFacets, listContacts } from '@/server/crm/contacts';
@@ -38,6 +39,7 @@ export default async function ContactsPage({
 }) {
   const params = await searchParams;
   const ctx = await requireCtx();
+  const terms = termsFor(ctx.session.workspace.businessType);
 
   const [{ rows, total }, facets] = await Promise.all([
     listContacts(ctx, {
@@ -77,8 +79,8 @@ export default async function ContactsPage({
             <Thead>
               <Tr className="hover:bg-transparent">
                 <Th>Name</Th>
-                <Th>Account</Th>
-                <Th>Role in deal</Th>
+                <Th>{terms.account}</Th>
+                <Th>Role</Th>
                 <Th>Title</Th>
                 <Th align="right">Influence</Th>
                 <Th align="right">Last contact</Th>

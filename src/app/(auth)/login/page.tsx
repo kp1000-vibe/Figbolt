@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
+import { SUPPORT_EMAIL, supportLink } from '@/lib/legal';
 import { safeNext } from '@/lib/auth/safe-next';
 import { getCurrentUser, listUserWorkspaces } from '@/lib/auth/session';
 import { LoginForm } from './login-form';
@@ -113,6 +114,9 @@ export default async function LoginPage({
           )}
 
           <LoginForm next={params.next} demo={demo} />
+          <p className="mt-5 text-2xs text-text-subtle">
+            Need help? <a className="text-accent-text underline" href={supportLink()}>{SUPPORT_EMAIL}</a>
+          </p>
         </div>
       </section>
     </main>

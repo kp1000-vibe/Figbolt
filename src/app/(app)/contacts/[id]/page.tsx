@@ -1,3 +1,4 @@
+import { termsFor } from '@/lib/business-types';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { NotFoundError, requireCtx } from '@/server/context';
@@ -42,6 +43,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function ContactPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const ctx = await requireCtx();
+  const terms = termsFor(ctx.session.workspace.businessType);
 
   let detail: Awaited<ReturnType<typeof getContactDetail>>;
   try {
@@ -350,7 +352,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
           {detail.opportunities.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle>Deals on this account</CardTitle>
+                <CardTitle>{terms.deals}</CardTitle>
               </CardHeader>
               <CardBody className="pt-0">
                 <ul className="space-y-2">
@@ -379,7 +381,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
           {detail.meetings.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle>Meetings attended</CardTitle>
+                <CardTitle>{terms.meetings} attended</CardTitle>
               </CardHeader>
               <CardBody className="pt-0">
                 <ul className="space-y-2">

@@ -22,6 +22,7 @@ import {
 } from '../local/extract';
 import { splitSentences, tokenize, truncateWords } from '../local/nlp';
 import { guessCustomer } from '../local/customer';
+import { extractTradeFacts } from '@/lib/trade';
 import { looksLikeInjection } from '../prompt';
 import { coerceStructured } from './structured';
 
@@ -193,7 +194,14 @@ function runTask(task: TaskKind, request: StructuredRequest<unknown>): Record<st
     }
 
     case 'extract_facts': {
-      const items = extractFacts(utterances);
+      const items = [
+        ...extractFacts(utterances),
+        // A trade business also listens for the property, the equipment and
+        // what is urgent; its context line says so.
+        ...(/serving homeowners/.test(request.workspaceContext ?? '')
+          ? extractTradeFacts(utterances.filter((u) => u.isCustomer !== false).flatMap((u) => splitSentences(u.text)))
+          : []),
+      ] as ReturnType<typeof extractFacts>;
       return {
         facts: items.map((f) => ({
           key: f.key,

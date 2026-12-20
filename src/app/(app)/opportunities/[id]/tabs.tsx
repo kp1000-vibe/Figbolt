@@ -1,5 +1,6 @@
 'use client';
 
+import { shellBusiness } from '@/lib/business-shell';
 import * as React from 'react';
 import Link from 'next/link';
 import type { getOpportunityDetail } from '@/server/crm/opportunities';
@@ -34,7 +35,7 @@ export function DealTabs({ detail }: { detail: Detail }) {
     { id: 'commitments', label: 'Commitments', count: detail.commitments.length },
     { id: 'objections', label: 'Objections', count: detail.objections.length },
     { id: 'stakeholders', label: 'Stakeholders', count: detail.stakeholders.length },
-    { id: 'meetings', label: 'Meetings', count: detail.meetings.length },
+    { id: 'meetings', label: shellBusiness().terms.meetings, count: detail.meetings.length },
     { id: 'emails', label: 'Emails', count: detail.emails.length },
     { id: 'tasks', label: 'Tasks', count: detail.tasks.length },
     { id: 'facts', label: 'Known facts', count: detail.facts.length },
@@ -62,8 +63,8 @@ function Commitments({ detail }: { detail: Detail }) {
     return (
       <EmptyState
         icon={<NavIcon name="check" />}
-        title="No open commitments on this deal"
-        description="Promises are extracted from meetings and email as they happen."
+        title="No open commitments"
+        description="Promises are extracted from conversations and email as they happen."
       />
     );
   }
@@ -180,7 +181,7 @@ function Objections({ objections }: { objections: Detail['objections'] }) {
 
 function Stakeholders({ stakeholders }: { stakeholders: Detail['stakeholders'] }) {
   if (stakeholders.length === 0) {
-    return <EmptyState icon={<NavIcon name="users" />} title="No contacts on this account" />;
+    return <EmptyState icon={<NavIcon name="users" />} title="No contacts yet" />;
   }
 
   return (
@@ -189,7 +190,7 @@ function Stakeholders({ stakeholders }: { stakeholders: Detail['stakeholders'] }
         <Thead>
           <Tr className="hover:bg-transparent">
             <Th>Name</Th>
-            <Th>Role in deal</Th>
+            <Th>Role</Th>
             <Th>Title</Th>
             <Th align="right">Influence</Th>
             <Th align="right">Last contact</Th>
@@ -249,7 +250,7 @@ function Stakeholders({ stakeholders }: { stakeholders: Detail['stakeholders'] }
 
 function Meetings({ meetings }: { meetings: Detail['meetings'] }) {
   if (meetings.length === 0) {
-    return <EmptyState icon={<NavIcon name="calendar" />} title="No meetings on this deal" />;
+    return <EmptyState icon={<NavIcon name="calendar" />} title={`No ${shellBusiness().terms.meetings.toLowerCase()} yet`} />;
   }
 
   return (
@@ -290,7 +291,7 @@ function Meetings({ meetings }: { meetings: Detail['meetings'] }) {
 
 function Emails({ emails }: { emails: Detail['emails'] }) {
   if (emails.length === 0) {
-    return <EmptyState icon={<NavIcon name="inbox" />} title="No email on this deal" />;
+    return <EmptyState icon={<NavIcon name="inbox" />} title="No email yet" />;
   }
 
   return (
@@ -322,7 +323,7 @@ function Emails({ emails }: { emails: Detail['emails'] }) {
 
 function TasksList({ tasks }: { tasks: Detail['tasks'] }) {
   if (tasks.length === 0) {
-    return <EmptyState icon={<NavIcon name="check" />} title="No tasks on this deal" />;
+    return <EmptyState icon={<NavIcon name="check" />} title="No tasks yet" />;
   }
 
   return (

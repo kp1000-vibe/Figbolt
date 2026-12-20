@@ -48,3 +48,27 @@ export async function findAccountEmailsAction(accountId: string, keywords: strin
     return { ok: false, message: 'The mailbox search failed. Try again, or reconnect the mailbox in Integrations.' };
   }
 }
+
+const PROPERTY_KEYS = ['urgent_issue', 'property_address', 'equipment', 'equipment_year', 'maintenance_plan', 'access_notes'] as const;
+
+/** Save what someone typed about a customer's property and equipment. */
+export async function savePropertyAction(accountId: string, values: Record<string, string>): Promise<{ ok: boolean; message: string }> {
+  if (!accountId || typeof values !== 'object' || values === null) return { ok: false, message: 'Nothing to save.' };
+  const clean: Record<string, string> = {};
+  for (const key of PROPERTY_KEYS) if (typeof values[key] === 'string') clean[key] = values[key].slice(0, 300);
+  const year = clean['equipment_year']?.trim();
+  if (year && !/^(19|20)\d{2}$/.test(year)) return { ok: false, message: 'Enter the year as four digits, such as 2009.' };
+
+  const ctx = await requireCtx();
+  try {
+    const { saveProperty } = await import('@/server/trade');
+    await saveProperty(ctx, accountId, clean);
+    revalidatePath(`/accounts/${accountId}`);
+    revalidatePath('/home');
+    return { ok: true, message: 'Saved.' };
+  } catch (err) {
+    if (err instanceof ValidationError || err instanceof AuthorizationError) return { ok: false, message: err.message };
+    console.error('[accounts] saving property failed:', (err as Error).message);
+    return { ok: false, message: 'Could not save that.' };
+  }
+}

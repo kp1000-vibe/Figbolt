@@ -145,7 +145,7 @@ export function CommandBar({ open, onClose }: { open: boolean; onClose: () => vo
     for (const item of navMatches) out.push({ kind: 'nav', key: `nav:${item.href}`, payload: item });
     for (const hit of hits) out.push({ kind: 'hit', key: `hit:${hit.type}:${hit.id}`, payload: hit });
     if (!trimmed) {
-      for (const s of SUGGESTIONS) out.push({ kind: 'suggestion', key: `sug:${s}`, payload: s });
+      for (const s of shellBusiness().group === 'Other' ? SUGGESTIONS : shellBusiness().askExamples) out.push({ kind: 'suggestion', key: `sug:${s}`, payload: s });
     }
     return out;
   }, [trimmed, navMatches, hits, command, commandPayload]);
@@ -429,7 +429,7 @@ export function CommandBar({ open, onClose }: { open: boolean; onClose: () => vo
                   icon={<NavIcon name={ICON_FOR_TYPE[hit.type]} className="size-4 text-text-subtle" />}
                   title={hit.label}
                   subtitle={hit.sublabel}
-                  trailing={<Badge tone="neutral">{TYPE_LABEL[hit.type]}</Badge>}
+                  trailing={<Badge tone="neutral">{typeLabel(hit.type)}</Badge>}
                 />
               );
             }
@@ -535,4 +535,10 @@ function Row({
       {trailing && <span className="shrink-0">{trailing}</span>}
     </button>
   );
+}
+
+/** Record types in this business's words. */
+function typeLabel(type: keyof typeof TYPE_LABEL): string {
+  const t = shellBusiness().terms;
+  return type === 'account' ? t.account : type === 'opportunity' ? t.deal : type === 'meeting' ? t.meeting : TYPE_LABEL[type];
 }

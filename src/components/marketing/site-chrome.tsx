@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { SUPPORT_EMAIL, supportLink } from '@/lib/legal';
 import { LogoTile } from '@/components/brand/logo';
 import { SITE } from '@/lib/seo';
 
@@ -85,6 +86,7 @@ export function SiteFooter({ note }: { note?: string }) {
             <Link href="/privacy" className="text-2xs text-text-subtle hover:text-accent-text">Privacy</Link>
             <Link href="/terms" className="text-2xs text-text-subtle hover:text-accent-text">Terms</Link>
             <Link href="/delete-account" className="text-2xs text-text-subtle hover:text-accent-text">Delete account</Link>
+            <a href={supportLink()} className="text-2xs text-text-subtle hover:text-accent-text">Help: {SUPPORT_EMAIL}</a>
           </nav>
           {note && <span className="text-2xs text-text-subtle">{note}</span>}
         </div>

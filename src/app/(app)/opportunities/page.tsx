@@ -53,7 +53,7 @@ export default async function OpportunitiesPage({
     <PageShell wide>
       <PageHeader
         title={b.terms.deals}
-        description={`${number(summary.openCount)} open · ${moneyShort(summary.openValue)} ${b.terms.pipeline.toLowerCase()} · ${moneyShort(summary.weightedValue)} weighted`}
+        description={`${number(summary.openCount)} open · ${moneyShort(summary.openValue)} in open ${b.terms.deals.toLowerCase()} · ${moneyShort(summary.weightedValue)} weighted`}
       />
 
       <Card className="mt-5">
@@ -70,7 +70,7 @@ export default async function OpportunitiesPage({
           <Stat
             label="Won this quarter"
             value={moneyShort(summary.wonValueThisQuarter)}
-            hint={`${summary.wonThisQuarter} deals`}
+            hint={`${summary.wonThisQuarter} ${b.terms.deals.toLowerCase()}`}
             tone="success"
           />
         </CardBody>

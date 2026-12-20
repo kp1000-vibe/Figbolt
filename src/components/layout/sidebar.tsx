@@ -3,11 +3,12 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { SUPPORT_EMAIL, supportLink } from '@/lib/legal';
 import { cn, initials } from '@/lib/utils';
 import { Badge, Button, Kbd } from '@/components/ui/primitives';
 import { navFor, isActive } from './nav';
 import { shellBusiness } from '@/lib/business-shell';
-import { NavIcon, Close, LogOut, Monitor, Moon, Sun } from './icons';
+import { NavIcon, Close, LogOut, Mail, Monitor, Moon, Sun } from './icons';
 import { MobileTabBar, MobileTopBar } from './mobile-nav';
 import { useTheme } from './theme';
 import { LogoTile } from '@/components/brand/logo';
@@ -270,6 +271,15 @@ function UserFooter({ user }: { user: SidebarUser }) {
           </Button>
         </form>
       </div>
+
+      <a
+        href={supportLink()}
+        title={`Email ${SUPPORT_EMAIL}`}
+        className="mb-2 flex min-h-8 items-center gap-2 rounded-[var(--radius-md)] px-1.5 text-xs text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
+      >
+        <Mail className="size-3.5 shrink-0" />
+        Help &amp; feedback
+      </a>
 
       <div
         role="radiogroup"

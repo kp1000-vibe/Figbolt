@@ -33,7 +33,8 @@ import type { EvidenceItem } from '@/lib/ai/types';
 import { overlap } from '@/lib/ai/local/nlp';
 import { scope, scoped, type Ctx } from '../context';
 import { record } from '../audit';
-import { recordFact } from './facts';
+import { currentFacts, recordFact } from './facts';
+import { TRADE_FACTS, isTradeFact, mergeEquipment } from '@/lib/trade';
 import { addActivity, addTimelineEvent } from './timeline';
 
 /**
@@ -259,8 +260,8 @@ const factSchema = s.object(
       s.nested(
         {
           key: s.enum(
-            ['budget', 'seat_count', 'timeline', 'decision_process', 'use_case', 'current_solution', 'renewal_date'],
-            'Stable machine key.',
+            ['budget', 'seat_count', 'timeline', 'decision_process', 'use_case', 'current_solution', 'renewal_date', ...Object.keys(TRADE_FACTS)],
+            'Stable machine key. Only for a home or trade services business: urgent_issue (no heat, active leak, no power), property_address, equipment (brand and type), equipment_year (year installed, as text), maintenance_plan ("On a plan", "Wants one" or "Declined"), access_notes (pets, parking; never a door or gate code).',
           ),
           label: s.string('Human label.'),
           valueText: s.string('Text value, or empty.'),
@@ -740,7 +741,7 @@ export async function attachMeetingToAccount(
       schema: factSchema,
       task: 'extract_facts',
       evidence,
-      workspaceContext: '',
+      workspaceContext: await workspaceBusiness(ctx),
     })
     .catch(emptyResult({ facts: [] }));
   await persistFacts(ctx, facts.value.facts ?? [], {
@@ -1112,8 +1113,31 @@ async function persistFacts(
   rows: { key: string; label: string; valueText?: string; valueNumber?: number; unit?: string; quote: string; confidence: number }[],
   target: ExtractionTarget,
 ): Promise<void> {
+  const trade = rows.some((r) => isTradeFact(r.key)) && /serving homeowners/.test(await workspaceBusiness(ctx));
   for (const row of rows) {
     if (!row.key || row.confidence < 0.5) continue;
+
+    // The furnace belongs to the customer's property, not to one job.
+    if (isTradeFact(row.key)) {
+      const value = row.valueText?.trim() || (row.valueNumber ? String(row.valueNumber) : '');
+      if (!trade || !target.accountId || !value) continue;
+      const known = row.key === 'equipment' ? (await currentFacts(ctx, 'account', target.accountId)).find((f) => f.key === 'equipment') : null;
+      await recordFact(ctx, {
+        subjectType: 'account',
+        subjectId: target.accountId,
+        accountId: target.accountId,
+        key: row.key,
+        label: TRADE_FACTS[row.key],
+        valueText: (row.key === 'equipment' ? mergeEquipment(known?.valueText, value) : value).slice(0, 300),
+        confidence: row.confidence,
+        source: 'derived',
+        sourceType: target.sourceType,
+        sourceId: target.sourceId,
+        sourceQuote: row.quote,
+        validFrom: target.occurredAt,
+      });
+      continue;
+    }
 
     const subjectType = target.opportunityId ? 'opportunity' : 'account';
     const subjectId = target.opportunityId ?? target.accountId;

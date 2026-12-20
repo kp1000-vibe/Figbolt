@@ -1,3 +1,4 @@
+import { termsFor, type Terms } from '@/lib/business-types';
 import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { currentTimeZone, hourIn, startOfDayIn } from '@/lib/timezone';
 import {
@@ -74,7 +75,7 @@ export type Briefing = {
   };
 };
 
-export async function buildBriefing(ctx: Ctx, userName: string): Promise<Briefing> {
+export async function buildBriefing(ctx: Ctx, userName: string, terms: Terms = termsFor(null)): Promise<Briefing> {
   const startOfDay = startOfDayIn(currentTimeZone());
   const endOfDay = new Date(startOfDay.getTime() + 86_400_000);
 
@@ -268,7 +269,7 @@ export async function buildBriefing(ctx: Ctx, userName: string): Promise<Briefin
       sources: [{ type: 'opportunity', id: deal.id, label: deal.name }],
       actions: [
         { label: 'Draft follow-up', kind: 'draft_email', payload: { opportunityId: deal.id } },
-        { label: 'Open deal', kind: 'open_record', payload: { type: 'opportunity', id: deal.id } },
+        { label: `Open ${terms.deal.toLowerCase()}`, kind: 'open_record', payload: { type: 'opportunity', id: deal.id } },
       ],
     });
   }
@@ -320,7 +321,7 @@ export async function buildBriefing(ctx: Ctx, userName: string): Promise<Briefin
       accountName: deal.account_name,
       opportunityId: deal.id,
       sources: [{ type: 'opportunity', id: deal.id, label: deal.name }],
-      actions: [{ label: 'Open deal', kind: 'open_record', payload: { type: 'opportunity', id: deal.id } }],
+      actions: [{ label: `Open ${terms.deal.toLowerCase()}`, kind: 'open_record', payload: { type: 'opportunity', id: deal.id } }],
     });
   }
 
@@ -338,7 +339,7 @@ export async function buildBriefing(ctx: Ctx, userName: string): Promise<Briefin
       accountName: deal.accountName,
       opportunityId: deal.id,
       sources: [{ type: 'opportunity', id: deal.id, label: deal.name }],
-      actions: [{ label: 'Open deal', kind: 'open_record', payload: { type: 'opportunity', id: deal.id } }],
+      actions: [{ label: `Open ${terms.deal.toLowerCase()}`, kind: 'open_record', payload: { type: 'opportunity', id: deal.id } }],
     });
   }
 
@@ -356,7 +357,7 @@ export async function buildBriefing(ctx: Ctx, userName: string): Promise<Briefin
   const summary: string[] = [];
   if (counts.dealsNeedingAttention > 0) {
     summary.push(
-      `${counts.dealsNeedingAttention} ${counts.dealsNeedingAttention === 1 ? 'deal needs' : 'deals need'} attention`,
+      `${counts.dealsNeedingAttention} ${counts.dealsNeedingAttention === 1 ? `${terms.deal.toLowerCase()} that needs` : `${terms.deals.toLowerCase()} that need`} attention`,
     );
   }
   if (counts.commitmentsDueToday > 0) {
@@ -365,11 +366,11 @@ export async function buildBriefing(ctx: Ctx, userName: string): Promise<Briefin
     );
   }
   if (counts.meetingsToday > 0) {
-    summary.push(`${counts.meetingsToday} ${counts.meetingsToday === 1 ? 'meeting' : 'meetings'} today`);
+    summary.push(`${counts.meetingsToday} ${(counts.meetingsToday === 1 ? terms.meeting : terms.meetings).toLowerCase()} today`);
   }
   if (counts.decliningDeals > 0) {
     summary.push(
-      `${counts.decliningDeals} ${counts.decliningDeals === 1 ? 'opportunity' : 'opportunities'} showing declining engagement`,
+      `${counts.decliningDeals} ${(counts.decliningDeals === 1 ? terms.deal : terms.deals).toLowerCase()} going quiet`,
     );
   }
   if (counts.pendingApprovals > 0) {

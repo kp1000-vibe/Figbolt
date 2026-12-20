@@ -41,7 +41,9 @@ async function createPglite(dataDir: string | undefined): Promise<Handle> {
   const { pg_trgm } = await import('@electric-sql/pglite/contrib/pg_trgm');
 
   const client = await PGlite.create({
-    dataDir: dataDir ?? '.pglite',
+    // PGLITE_DIR lets the quality check keep its own copy, apart from the
+    // demo database of an app someone has open.
+    dataDir: dataDir ?? (process.env.PGLITE_DIR || '.pglite'),
     extensions: { vector, pg_trgm },
   });
 

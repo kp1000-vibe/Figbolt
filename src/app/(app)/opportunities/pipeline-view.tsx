@@ -1,5 +1,6 @@
 'use client';
 
+import { shellBusiness } from '@/lib/business-shell';
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -51,7 +52,7 @@ export function PipelineView({
   };
 
   const filters: FilterSpec[] = [
-    { kind: 'search', key: 'q', placeholder: 'Search deal or account…' },
+    { kind: 'search', key: 'q', placeholder: `Search ${shellBusiness().terms.deals.toLowerCase()} or ${shellBusiness().terms.accounts.toLowerCase()}…` },
     {
       kind: 'select',
       key: 'owner',
@@ -198,9 +199,9 @@ function KanbanBoard({ board }: { board: NonNullable<Board> }) {
         delete next[dealId];
         return next;
       });
-      toast({ title: 'Could not move the deal', description: result.error, tone: 'error' });
+      toast({ title: `Could not move the ${shellBusiness().terms.deal.toLowerCase()}`, description: result.error, tone: 'error' });
     } else {
-      toast({ title: result.message ?? 'Deal moved.', tone: 'success' });
+      toast({ title: result.message ?? 'Moved.', tone: 'success' });
     }
   };
 
@@ -216,7 +217,7 @@ function KanbanBoard({ board }: { board: NonNullable<Board> }) {
         {columns.map((column) => (
           <section
             key={column.stage.id}
-            aria-label={`${column.stage.name}: ${column.count} deals`}
+            aria-label={`${column.stage.name}: ${column.count} ${shellBusiness().terms.deals.toLowerCase()}`}
             onDragOver={(e) => {
               e.preventDefault();
               setOverStage(column.stage.id);
@@ -388,7 +389,7 @@ function DealTable({ data }: { data: NonNullable<TableData> }) {
     return (
       <EmptyState
         icon={<NavIcon name="target" />}
-        title="No deals match"
+        title={`No ${shellBusiness().terms.deals.toLowerCase()} match`}
         description="Try clearing a filter or switching status."
       />
     );
@@ -399,7 +400,7 @@ function DealTable({ data }: { data: NonNullable<TableData> }) {
       <Table>
         <Thead>
           <Tr className="hover:bg-transparent">
-            <Th>Deal</Th>
+            <Th>{shellBusiness().terms.deal}</Th>
             <Th>Stage</Th>
             <Th>Health</Th>
             <Th align="right">Value</Th>

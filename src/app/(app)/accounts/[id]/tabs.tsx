@@ -1,5 +1,6 @@
 'use client';
 
+import { shellBusiness } from '@/lib/business-shell';
 import * as React from 'react';
 import Link from 'next/link';
 import type { getAccountDetail, getAccountTimeline, getRelationshipGraph } from '@/server/crm/accounts';
@@ -57,11 +58,11 @@ export function AccountTabs({
   const tabs = [
     { id: 'timeline', label: 'Timeline', count: timeline.length },
     { id: 'people', label: 'Contacts', count: detail.contacts.length },
-    { id: 'deals', label: 'Deals', count: detail.opportunities.length },
+    { id: 'deals', label: shellBusiness().terms.deals, count: detail.opportunities.length },
     { id: 'commitments', label: 'Commitments', count: detail.commitments.length },
     { id: 'concerns', label: 'Concerns', count: detail.objections.length },
     { id: 'emails', label: 'Emails', count: detail.emails.length },
-    { id: 'meetings', label: 'Meetings', count: detail.meetings.length },
+    { id: 'meetings', label: shellBusiness().terms.meetings, count: detail.meetings.length },
     { id: 'signals', label: 'Product signals', count: detail.signals.length },
     { id: 'graph', label: 'Relationships' },
     { id: 'memory', label: 'AI memory', count: detail.facts.length },
@@ -91,7 +92,7 @@ export function AccountTabs({
 
 function People({ contacts }: { contacts: Detail['contacts'] }) {
   if (contacts.length === 0) {
-    return <EmptyState icon={<NavIcon name="users" />} title="No contacts on this account" />;
+    return <EmptyState icon={<NavIcon name="users" />} title="No contacts yet" />;
   }
 
   return (
@@ -156,7 +157,7 @@ function People({ contacts }: { contacts: Detail['contacts'] }) {
 
 function Deals({ deals }: { deals: Detail['opportunities'] }) {
   if (deals.length === 0) {
-    return <EmptyState icon={<NavIcon name="target" />} title="No deals on this account" />;
+    return <EmptyState icon={<NavIcon name="target" />} title={`No ${shellBusiness().terms.deals.toLowerCase()} yet`} />;
   }
 
   return (
@@ -164,7 +165,7 @@ function Deals({ deals }: { deals: Detail['opportunities'] }) {
       <Table>
         <Thead>
           <Tr className="hover:bg-transparent">
-            <Th>Deal</Th>
+            <Th>{shellBusiness().terms.deal}</Th>
             <Th>Stage</Th>
             <Th>Health</Th>
             <Th align="right">Value</Th>
@@ -218,7 +219,7 @@ function Commitments({ commitments }: { commitments: Detail['commitments'] }) {
       <EmptyState
         icon={<NavIcon name="check" />}
         title="No open commitments"
-        description="Promises made in emails and meetings are extracted here automatically."
+        description="Promises made in emails and conversations are extracted here automatically."
       />
     );
   }
@@ -334,7 +335,7 @@ function Concerns({ objections }: { objections: Detail['objections'] }) {
 
 function Emails({ emails }: { emails: Detail['emails'] }) {
   if (emails.length === 0) {
-    return <EmptyState icon={<NavIcon name="inbox" />} title="No email on this account" />;
+    return <EmptyState icon={<NavIcon name="inbox" />} title="No email yet" />;
   }
 
   return (
@@ -378,7 +379,7 @@ function Emails({ emails }: { emails: Detail['emails'] }) {
 
 function Meetings({ meetings }: { meetings: Detail['meetings'] }) {
   if (meetings.length === 0) {
-    return <EmptyState icon={<NavIcon name="calendar" />} title="No meetings on this account" />;
+    return <EmptyState icon={<NavIcon name="calendar" />} title={`No ${shellBusiness().terms.meetings.toLowerCase()} yet`} />;
   }
 
   return (

@@ -1,3 +1,4 @@
+import { termsFor } from '@/lib/business-types';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { NotFoundError, requireCtx } from '@/server/context';
@@ -41,6 +42,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function MeetingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const ctx = await requireCtx();
+  const terms = termsFor(ctx.session.workspace.businessType);
 
   let detail: Awaited<ReturnType<typeof getMeetingDetail>>;
   try {
@@ -382,7 +384,7 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
             <Card>
               <CardHeader>
                 <div>
-                  <CardTitle>Commitments from this meeting</CardTitle>
+                  <CardTitle>Commitments from this {terms.meeting.toLowerCase()}</CardTitle>
                   <p className="mt-0.5 text-2xs text-text-subtle">
                     Each links back to the line it was extracted from
                   </p>

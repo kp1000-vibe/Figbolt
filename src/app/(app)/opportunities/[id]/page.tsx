@@ -1,3 +1,4 @@
+import { termsFor } from '@/lib/business-types';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { NotFoundError, requireCtx } from '@/server/context';
@@ -35,6 +36,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function OpportunityPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const ctx = await requireCtx();
+  const terms = termsFor(ctx.session.workspace.businessType);
 
   let detail: Awaited<ReturnType<typeof getOpportunityDetail>>;
   try {
@@ -141,7 +143,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
           scopeId={deal.id}
           scopeLabel={deal.name}
           suggestions={[
-            'What is blocking this deal?',
+            `What is blocking this ${terms.deal.toLowerCase()}?`,
             'What should I do next?',
             'Who else needs to be involved?',
           ]}
@@ -155,7 +157,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
             <Card>
               <CardHeader>
                 <div>
-                  <CardTitle>Deal summary</CardTitle>
+                  <CardTitle>{terms.deal} summary</CardTitle>
                   <p className="mt-0.5 text-2xs text-text-subtle">
                     Rebuilt from evidence{' '}
                     {deal.memoryUpdatedAt ? relativeTime(deal.memoryUpdatedAt) : 'recently'}
@@ -305,8 +307,8 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
         <EmptyState
           className="mt-6"
           icon={<NavIcon name="sparkles" />}
-          title="No deal intelligence yet"
-          description="Deal intelligence is built from recorded emails, meetings and notes on this opportunity."
+          title="No summary yet"
+          description="It is built from the calls, emails, recordings and notes here."
         />
       )}
 

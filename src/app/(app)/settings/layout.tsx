@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { requireCtx } from '@/server/context';
+import { SUPPORT_EMAIL, supportLink } from '@/lib/legal';
 import { PageShell } from '@/components/layout/app-shell';
 import { SettingsNav } from './nav';
 
@@ -19,6 +20,10 @@ export default async function SettingsLayout({ children }: { children: React.Rea
         <h1 className="text-xl font-semibold tracking-tight text-text">Settings</h1>
         <p className="mt-1 text-sm text-text-muted">
           {ctx.session.workspace.name} · you are {article(ctx.session.role)} {ctx.session.role}
+        </p>
+        <p className="mt-1 text-sm text-text-muted">
+          Need help, or have feedback? Email{' '}
+          <a className="text-accent-text underline" href={supportLink()}>{SUPPORT_EMAIL}</a>
         </p>
       </header>
 

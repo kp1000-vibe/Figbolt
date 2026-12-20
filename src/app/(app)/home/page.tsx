@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { businessType } from '@/lib/business-types';
+import { workBoard } from '@/server/trade';
+import { WorkBoardCard } from './work-board';
 import { requireCtx } from '@/server/context';
 import { buildBriefing } from '@/server/ai/briefing';
 import { getPipelineSummary, listOpportunities } from '@/server/crm/opportunities';
@@ -42,8 +44,9 @@ export default async function HomePage() {
   const ctx = await requireCtx();
   const b = businessType(ctx.session.workspace.businessType);
 
-  const [briefing, pipeline, insights, inbox, runs, atRisk, unfiled] = await Promise.all([
-    buildBriefing(ctx, ctx.session.user.name),
+  const [board, briefing, pipeline, insights, inbox, runs, atRisk, unfiled] = await Promise.all([
+    b.group === 'Other' ? Promise.resolve(null) : workBoard(ctx, b),
+    buildBriefing(ctx, ctx.session.user.name, b.terms),
     getPipelineSummary(ctx),
     listInsights(ctx, 4),
     listInbox(ctx, { limit: 6 }),
@@ -76,6 +79,8 @@ export default async function HomePage() {
           suggestions={b.askExamples}
         />
       </div>
+
+      {board && <WorkBoardCard business={b} board={board} />}
 
       {/* ── Pipeline strip ────────────────────────────────────────────── */}
       <Card className="mt-6">
@@ -112,7 +117,7 @@ export default async function HomePage() {
             {briefing.priorities.length === 0 ? (
               <EmptyState
                 icon={<CheckCircle />}
-                title="Nothing on fire"
+                title={board?.urgent.length ? 'Nothing else pressing' : 'Nothing on fire'}
                 description={`No stalled ${b.terms.deals.toLowerCase()}, overdue commitments or passed forecast dates.`}
               />
             ) : (
@@ -168,8 +173,8 @@ export default async function HomePage() {
             {insights.length === 0 ? (
               <EmptyState
                 icon={<Sparkle />}
-                title="No cross-account patterns yet"
-                description="Patterns appear once there are enough closed deals and recorded conversations to compare."
+                title="No patterns yet"
+                description={`Patterns appear once there are enough finished ${b.terms.deals.toLowerCase()} and recorded conversations to compare.`}
               />
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -204,7 +209,7 @@ export default async function HomePage() {
               </CardHeader>
               <CardBody className="pt-0">
                 <p className="mb-2.5 text-2xs text-text-muted text-pretty">
-                  Recorded conversations waiting for you to confirm the customer. One tap files the notes, follow-ups and deal.
+                  Recorded conversations waiting for you to confirm the customer. One tap files the notes, follow-ups and {b.terms.deal.toLowerCase()}.
                 </p>
                 <ul className="space-y-2">
                   {unfiled.map((m) => (

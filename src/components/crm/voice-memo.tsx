@@ -1,5 +1,6 @@
 'use client';
 
+import { shellBusiness } from '@/lib/business-shell';
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, Field, Select, Textarea } from '@/components/ui/primitives';
@@ -70,7 +71,7 @@ export function VoiceMemoButton({
     <>
       <Button variant={variant} size={size} onClick={() => setOpen(true)}>
         <MicIcon />
-        {label ?? (meetingId ? 'Record this meeting' : 'Voice memo')}
+        {label ?? (meetingId ? `Record this ${shellBusiness().terms.meeting.toLowerCase()}` : 'Voice memo')}
       </Button>
       {open && (
         <VoiceMemoModal
@@ -280,7 +281,7 @@ function VoiceMemoModal({
     setBusy(null);
     toast({
       tone: result.ok ? 'success' : 'error',
-      title: result.ok ? (meetingId ? 'Meeting recorded' : 'Memo saved') : 'Could not save',
+      title: result.ok ? (meetingId ? `${shellBusiness().terms.meeting} recorded` : 'Memo saved') : 'Could not save',
       description: result.message,
     });
     if (!result.ok) return;
@@ -299,11 +300,11 @@ function VoiceMemoModal({
       open
       onClose={onClose}
       size="lg"
-      title={meetingId ? 'Record this meeting' : accountName ? `Voice memo for ${accountName}` : 'Voice memo'}
+      title={meetingId ? `Record this ${shellBusiness().terms.meeting.toLowerCase()}` : accountName ? `Voice memo for ${accountName}` : 'Voice memo'}
       description={
         meetingId
-          ? 'Leave this open while you talk. The words become the meeting’s transcript, and Figbolt updates the account from them.'
-          : 'Say what happened: who you spoke to, what they want, what you promised. Figbolt updates the account from it.'
+          ? 'Leave this open while you talk. The words become the transcript, and Figbolt updates the customer from them.'
+          : 'Say what happened: who you spoke to, what they want, what you promised. Figbolt updates the customer from it.'
       }
       footer={
         <>

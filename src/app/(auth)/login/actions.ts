@@ -15,6 +15,7 @@ import {
 } from '@/lib/auth/session';
 import { hashIp, hashPassword, verifyPassword } from '@/lib/security/crypto';
 import { checkRateLimit } from '@/server/rate-limit';
+import { BUSINESS_TYPE_KEYS } from '@/lib/business-types';
 
 /**
  * Authentication actions.
@@ -104,6 +105,8 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
 
 const signupSchema = z.object({
   name: z.string().trim().min(2, 'Enter your name.').max(120),
+  businessName: z.string().trim().min(2, 'Enter your business name.').max(120),
+  businessType: z.enum(BUSINESS_TYPE_KEYS, 'Choose the type of business you run.'),
   email: z.string().trim().toLowerCase().email('Enter a valid email address.'),
   password: z
     .string()
@@ -117,15 +120,17 @@ const signupSchema = z.object({
 
 export async function signup(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const parsed = signupSchema.safeParse({
-    name: formData.get('name'),
-    email: formData.get('email'),
-    password: formData.get('password'),
+    name: formData.get('name') ?? '',
+    businessName: formData.get('businessName') ?? '',
+    businessType: formData.get('businessType') ?? '',
+    email: formData.get('email') ?? '',
+    password: formData.get('password') ?? '',
   });
 
   if (!parsed.success) {
     return { fieldErrors: z.flattenError(parsed.error).fieldErrors as Record<string, string[]> };
   }
-  const { name, email, password } = parsed.data;
+  const { name, businessName, businessType, email, password } = parsed.data;
 
   const hdrs = await headers();
   const ip = hdrs.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'local';
@@ -150,6 +155,16 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
     .returning({ id: users.id });
 
   await createSession(user!.id);
+
+  // Their business, set up for their trade. If this fails the account still
+  // exists, and onboarding asks for the same two things again.
+  try {
+    const { createWorkspace } = await import('@/server/workspace-setup');
+    const workspaceId = await createWorkspace(db, { id: user!.id, name }, { name: businessName, businessType });
+    await setActiveWorkspace(workspaceId);
+  } catch (err) {
+    console.error('[signup] workspace creation failed:', (err as Error).message);
+  }
   redirect('/onboarding');
 }
 

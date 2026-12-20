@@ -11,7 +11,7 @@
 import { chromium } from 'playwright';
 import { signedInContext } from '../lib/demo-session.mjs';
 
-const BASE = process.env.QA_BASE ?? 'http://localhost:3400';
+const BASE = process.env.QA_BASE ?? 'http://localhost:3410';
 if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE)) {
   console.error(`Refusing to run against ${BASE}: the QA harness is for a local server only.`);
   process.exit(2);

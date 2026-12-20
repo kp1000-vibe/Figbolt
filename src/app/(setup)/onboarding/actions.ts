@@ -4,10 +4,9 @@ import { revalidatePath } from 'next/cache';
 import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '@/db/client';
-import { pipelineStages, pipelines, workspaceMembers, workspaces } from '@/db/schema';
+import { workspaceMembers, workspaces } from '@/db/schema';
 import { requireUser, setActiveWorkspace } from '@/lib/auth/session';
-import { systemCtx, ValidationError } from '@/server/context';
-import { record } from '@/server/audit';
+import { ValidationError } from '@/server/context';
 import type { ActionResult } from '@/app/actions';
 
 /**
@@ -28,20 +27,13 @@ async function guard<T>(fn: () => Promise<ActionResult<T>>): Promise<ActionResul
   }
 }
 
-/** The default pipeline every new workspace starts with. */
-const DEFAULT_STAGES = [
-  { name: 'Discovery', probability: 10, type: 'open' as const, color: '#8b9bb4', entryCriteria: 'A named owner has described a real, current problem.' },
-  { name: 'Evaluation', probability: 30, type: 'open' as const, color: '#5b8def', entryCriteria: 'Technical fit confirmed; security or IT review under way.' },
-  { name: 'Proposal', probability: 55, type: 'open' as const, color: '#7c6df2', entryCriteria: 'Pricing shared and scope agreed with the champion.' },
-  { name: 'Negotiation', probability: 78, type: 'open' as const, color: '#e0954a', entryCriteria: 'Commercial terms under discussion; procurement or legal engaged.' },
-  { name: 'Closed Won', probability: 100, type: 'won' as const, color: '#3fa66b', entryCriteria: 'Contract signed.' },
-  { name: 'Closed Lost', probability: 0, type: 'lost' as const, color: '#c85a5a', entryCriteria: 'The customer chose not to proceed.' },
-];
-
 export async function createWorkspaceAction(input: unknown): Promise<ActionResult<{ id: string }>> {
   return guard(async () => {
     const parsed = z
-      .object({ name: z.string().trim().min(2, 'Give the workspace a name.').max(120) })
+      .object({
+        name: z.string().trim().min(2, 'Give your business a name.').max(120),
+        businessType: z.string().max(40).optional(),
+      })
       .safeParse(input);
     if (!parsed.success) {
       return { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid name.' };
@@ -50,87 +42,9 @@ export async function createWorkspaceAction(input: unknown): Promise<ActionResul
     const user = await requireUser();
     const db = await getDb();
 
-    // Slugs must be unique; append a short suffix rather than failing.
-    const base = parsed.data.name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')
-      .slice(0, 48) || 'workspace';
-
-    let slug = base;
-    for (let attempt = 0; attempt < 6; attempt++) {
-      const [taken] = await db
-        .select({ id: workspaces.id })
-        .from(workspaces)
-        .where(eq(workspaces.slug, slug))
-        .limit(1);
-      if (!taken) break;
-      slug = `${base}-${Math.random().toString(36).slice(2, 6)}`;
-    }
-
-    const [workspace] = await db
-      .insert(workspaces)
-      .values({
-        name: parsed.data.name,
-        slug,
-        onboardingStep: 'company',
-        aiSettings: {
-          // Ship conservative: read freely, hold everything that writes.
-          autoApprove: { low: true, medium: false, high: false },
-          autonomousEmailAgentIds: [],
-          maxStepsPerRun: 12,
-          redactPiiInPrompts: false,
-        },
-      })
-      .returning({ id: workspaces.id });
-
-    const workspaceId = workspace!.id;
-
-    await db.insert(workspaceMembers).values({
-      workspaceId,
-      userId: user.id,
-      role: 'owner',
-      status: 'active',
-    });
-
-    // A workspace without a pipeline cannot hold an opportunity, so create one
-    // now rather than making it another onboarding step that can be skipped.
-    const [pipeline] = await db
-      .insert(pipelines)
-      .values({
-        workspaceId,
-        name: 'Sales Pipeline',
-        description: 'Default pipeline.',
-        isDefault: true,
-      })
-      .returning({ id: pipelines.id });
-
-    for (const [index, stage] of DEFAULT_STAGES.entries()) {
-      await db.insert(pipelineStages).values({
-        workspaceId,
-        pipelineId: pipeline!.id,
-        name: stage.name,
-        position: index,
-        probability: stage.probability,
-        type: stage.type,
-        color: stage.color,
-        entryCriteria: stage.entryCriteria,
-      });
-    }
-
+    const { createWorkspace } = await import('@/server/workspace-setup');
+    const workspaceId = await createWorkspace(db, user, parsed.data);
     await setActiveWorkspace(workspaceId);
-
-    const ctx = await systemCtx(workspaceId, 'Onboarding');
-    await record(
-      { ...ctx, userId: user.id, actor: { type: 'user', id: user.id, label: user.name } },
-      {
-        action: 'workspace.created',
-        resourceType: 'workspace',
-        resourceId: workspaceId,
-        riskLevel: 'medium',
-        metadata: { name: parsed.data.name, slug },
-      },
-    );
 
     return { ok: true, data: { id: workspaceId } };
   });

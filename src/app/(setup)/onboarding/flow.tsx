@@ -39,8 +39,8 @@ type Step = {
 };
 
 const STEPS: Step[] = [
-  { id: 'workspace', title: 'Create your workspace', blurb: 'A name and a URL slug.' },
-  { id: 'company', title: 'Describe your business', blurb: 'Its type sets the words, stages and what the AI listens for.' },
+  { id: 'workspace', title: 'Create your business profile', blurb: 'Your name and trade. Figbolt sets itself up to match.' },
+  { id: 'company', title: 'Describe your business', blurb: 'A starting point is filled in. Change anything that is not you.' },
   { id: 'connect', title: 'Connect email & calendar', blurb: 'Where the CRM populates itself from.', optional: true },
   { id: 'import', title: 'Import existing CRM data', blurb: 'HubSpot, Salesforce or a CSV.', optional: true },
   { id: 'pipeline', title: 'Configure your pipeline', blurb: 'Stages and entry criteria.', optional: true },
@@ -74,7 +74,7 @@ export function OnboardingFlow({
 
   const createWorkspace = async () => {
     setPending(true);
-    const result = await createWorkspaceAction({ name });
+    const result = await createWorkspaceAction({ name, businessType: context.businessType });
     setPending(false);
 
     if (!result.ok) {
@@ -229,7 +229,7 @@ export function OnboardingFlow({
           {step.id === 'workspace' && (
             <Card>
               <CardBody className="space-y-4 pt-4">
-                <Field label="Workspace name" hint="Usually your company name.">
+                <Field label="Business name">
                   <Input
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -237,23 +237,6 @@ export function OnboardingFlow({
                     autoFocus
                   />
                 </Field>
-                <Button
-                  variant="primary"
-                  size="lg"
-                  onClick={createWorkspace}
-                  disabled={pending || name.trim().length < 2}
-                >
-                  {pending && <Spinner className="size-4" />}
-                  Create workspace
-                  <ArrowRight />
-                </Button>
-              </CardBody>
-            </Card>
-          )}
-
-          {step.id === 'company' && (
-            <Card>
-              <CardBody className="space-y-4 pt-4">
                 <div>
                   <SectionLabel>What kind of business is it?</SectionLabel>
                   <p className="mb-3 mt-1 text-2xs text-text-muted text-pretty">
@@ -275,6 +258,23 @@ export function OnboardingFlow({
                   />
                 </div>
 
+                <Button
+                  variant="primary"
+                  size="lg"
+                  onClick={createWorkspace}
+                  disabled={pending || name.trim().length < 2 || !context.businessType}
+                >
+                  {pending && <Spinner className="size-4" />}
+                  Create my profile
+                  <ArrowRight />
+                </Button>
+              </CardBody>
+            </Card>
+          )}
+
+          {step.id === 'company' && (
+            <Card>
+              <CardBody className="space-y-4 pt-4">
                 <p className="rounded-[var(--radius-md)] border border-accent-border bg-accent-subtle px-3 py-2 text-2xs leading-relaxed text-accent-text text-pretty">
                   These answers become trusted, organisation-level context in every prompt. They are
                   the difference between generic AI output and output that sounds like your company.
@@ -285,22 +285,22 @@ export function OnboardingFlow({
                     {
                       key: 'whatWeSell' as const,
                       label: 'What does your company sell?',
-                      placeholder: 'An operations workflow platform that replaces spreadsheet-and-email processes…',
+                      placeholder: 'Heating and cooling repairs, installs and maintenance plans…',
                     },
                     {
                       key: 'idealCustomer' as const,
                       label: 'Who is your ideal customer?',
-                      placeholder: 'Companies of 200–5,000 employees with a dedicated operations team…',
+                      placeholder: 'Homeowners and property managers within 30 miles…',
                     },
                     {
                       key: 'qualificationCriteria' as const,
-                      label: 'What counts as a qualified opportunity?',
-                      placeholder: 'A named owner with real pain, 50+ seats, a budget holder identified…',
+                      label: 'What makes a lead worth your time?',
+                      placeholder: 'In our area, owns the property, and wants the work done this season…',
                     },
                     {
                       key: 'differentiators' as const,
                       label: 'What makes you different?',
-                      placeholder: 'Full audit trail by default, no data migration, ops-configurable…',
+                      placeholder: 'Same-day visits, upfront prices, 10-year warranty…',
                     },
                   ]
                 ).map((field) => (
@@ -324,11 +324,11 @@ export function OnboardingFlow({
                         competitors: e.target.value.split(/\s*,\s*/).filter(Boolean),
                       })
                     }
-                    placeholder="Vantage Systems, Coreflow"
+                    placeholder="Other local companies customers compare you with"
                   />
                 </Field>
 
-                <Button variant="primary" size="lg" onClick={saveCompany} disabled={pending || !context.businessType}>
+                <Button variant="primary" size="lg" onClick={saveCompany} disabled={pending}>
                   {pending && <Spinner className="size-4" />}
                   Save and continue
                   <ArrowRight />
@@ -363,7 +363,7 @@ export function OnboardingFlow({
             <StepPlaceholder
               icon="target"
               title="Configure your pipeline"
-              body="A default five-stage pipeline is created with entry criteria on each stage. Those criteria are used by the AI when it checks whether a deal is sitting in the right place."
+              body={`Your stages are ready: ${presetFor(context.businessType).stages.map((st) => st.name).join(', ')}. Figbolt uses what each one means to check that work is sitting in the right place.`}
               actionLabel="Open Deals"
               actionHref="/opportunities"
               onSkip={() => setStepIndex(5)}

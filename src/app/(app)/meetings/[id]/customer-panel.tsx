@@ -1,5 +1,6 @@
 'use client';
 
+import { shellBusiness } from '@/lib/business-shell';
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -106,7 +107,7 @@ function WhoWasThis({
     (suggestion?.people ?? []).map((p) => ({ ...p, keep: true })),
   );
   const [dealOn, setDealOn] = React.useState(Boolean(suggestion?.dealValue));
-  const [dealName, setDealName] = React.useState(suggestion?.dealName ?? (suggestion?.companyName ? `${suggestion.companyName} deal` : ''));
+  const [dealName, setDealName] = React.useState(suggestion?.dealName ?? (suggestion?.companyName ? `${suggestion.companyName} ${shellBusiness().terms.deal.toLowerCase()}` : ''));
   const [dealValue, setDealValue] = React.useState(suggestion?.dealValue ? String(suggestion.dealValue) : '');
 
   const hinted = suggestion?.matchedAccountId && suggestion.matchedBy === 'contact_name';
@@ -134,7 +135,7 @@ function WhoWasThis({
             <p className="text-sm font-semibold text-text">Who was this conversation with?</p>
             <p className="mt-0.5 text-2xs text-text-muted text-pretty">
               {suggestion?.companyName || suggestion?.people.length
-                ? 'Figbolt read this from the conversation. Check it, then file it so the notes, follow-ups and deal land on the right customer.'
+                ? `Figbolt read this from the conversation. Check it, then file it so the notes, follow-ups and ${shellBusiness().terms.deal.toLowerCase()} land on the right customer.`
                 : 'Figbolt could not tell from the conversation. Pick the customer, or add a new one.'}
             </p>
           </div>
@@ -173,7 +174,7 @@ function WhoWasThis({
               id={`company-${meetingId}`}
               value={company}
               onChange={(e) => setCompany(e.target.value)}
-              placeholder="Company name"
+              placeholder={shellBusiness().terms.account === 'Customer' ? 'Customer name' : 'Company name'}
               className="mt-1"
             />
           </div>
@@ -212,13 +213,13 @@ function WhoWasThis({
             </label>
             {dealOn && (
               <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_9rem]">
-                <Input value={dealName} onChange={(e) => setDealName(e.target.value)} placeholder="Deal name" aria-label="Deal name" />
+                <Input value={dealName} onChange={(e) => setDealName(e.target.value)} placeholder={`${shellBusiness().terms.deal} name`} aria-label={`${shellBusiness().terms.deal} name`} />
                 <Input
                   value={dealValue}
                   onChange={(e) => setDealValue(e.target.value)}
                   inputMode="decimal"
                   placeholder="Value ($)"
-                  aria-label="Deal value in dollars"
+                  aria-label={`${shellBusiness().terms.deal} value in dollars`}
                 />
               </div>
             )}
