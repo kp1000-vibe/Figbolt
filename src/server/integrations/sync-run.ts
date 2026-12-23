@@ -113,6 +113,8 @@ async function storeEmail(
     // What it asks of us, or what we promised in it, as tasks to approve.
     const { proposeEmailTasks } = await import('../email/propose');
     await proposeEmailTasks(ctx, row.id);
+    const { flagWaitingEmails } = await import('../email/safety');
+    await flagWaitingEmails(ctx, row.id);
   } catch (err) {
     console.error(`[sync] extraction failed for email ${row.id}:`, (err as Error).message);
   }

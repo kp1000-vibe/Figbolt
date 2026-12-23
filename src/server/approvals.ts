@@ -192,6 +192,12 @@ export async function decideApproval(ctx: Ctx, input: DecideInput): Promise<Deci
     await assertEditAllowed(approval.tool, approval.payload, input.editedPayload);
   }
 
+  if (approval.tool === 'send_email') {
+    const p = payload as { to?: string[]; cc?: string[]; accountId?: string };
+    const { assertSendable } = await import('./email/safety');
+    if (p.to?.length) await assertSendable(ctx, { to: p.to, cc: p.cc, accountId: p.accountId });
+  }
+
   const [approvedRow] = await ctx.db
     .update(approvals)
     .set({

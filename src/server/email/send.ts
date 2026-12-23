@@ -3,6 +3,7 @@ import { emailOutbox, emails, workspaces } from '@/db/schema';
 import { env } from '@/lib/env';
 import { scope, type Ctx } from '../context';
 import { record } from '../audit';
+import { assertSendable } from './safety';
 import { addActivity, addTimelineEvent } from '../memory/timeline';
 
 /**
@@ -124,6 +125,8 @@ export type SendResult = {
 };
 
 export async function sendEmail(ctx: Ctx, input: SendInput): Promise<SendResult> {
+  await assertSendable(ctx, input);
+
   const provider = getEmailProvider();
   const from = env.EMAIL_FROM;
 

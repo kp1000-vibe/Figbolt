@@ -24,14 +24,16 @@ const schema = z.object({
   employeeCount: z.number().int().min(0).max(10_000_000).nullable(),
   description: z.string().max(2000),
   whyThisAccount: z.string().max(2000),
-  contact: z
-    .object({
-      firstName: z.string().min(1).max(80),
-      lastName: z.string().min(1).max(80),
-      title: z.string().max(140),
-      email: z.string().max(200).nullable(),
-    })
-    .nullable(),
+  contacts: z
+    .array(
+      z.object({
+        firstName: z.string().min(1).max(80),
+        lastName: z.string().min(1).max(80),
+        title: z.string().max(140),
+        email: z.string().max(200).nullable(),
+      }),
+    )
+    .max(3),
   emailDraft: z.object({ subject: z.string().min(1).max(300), body: z.string().min(10).max(20_000) }),
 });
 
@@ -76,34 +78,35 @@ export async function addProspectAction(
     const accountId = String((accountOutcome.result.data as { id?: string } | undefined)?.id ?? '');
 
     let contactId: string | null = null;
-    if (p.contact) {
+    for (const [index, person] of p.contacts.entries()) {
       const contactOutcome = await dispatchTool(
         ctx,
         'create_contact',
         {
-          firstName: p.contact.firstName,
-          lastName: p.contact.lastName,
-          title: p.contact.title,
-          ...(p.contact.email ? { email: p.contact.email } : {}),
+          firstName: person.firstName,
+          lastName: person.lastName,
+          title: person.title,
+          ...(person.email ? { email: person.email } : {}),
           ...(accountId ? { accountId } : {}),
         },
-        { rationale: 'Primary contact for a prospected account.', directUserAction: true },
+        { rationale: 'Contact at a prospected account.', directUserAction: true },
       );
-      if (contactOutcome.status === 'ok') {
+      if (index === 0 && contactOutcome.status === 'ok') {
         contactId = String((contactOutcome.result.data as { id?: string } | undefined)?.id ?? '') || null;
       }
     }
+    const first = p.contacts[0];
 
     // Without an address there is nobody to draft to; the account still lands
     // in the CRM, and the UI says the draft was skipped rather than implying
     // an email is waiting.
     let drafted = false;
-    if (p.contact?.email) {
+    if (first?.email) {
       const draftOutcome = await dispatchTool(
         ctx,
         'draft_email',
         {
-          to: [p.contact.email],
+          to: [first.email],
           subject: p.emailDraft.subject,
           body: p.emailDraft.body,
           ...(accountId ? { accountId } : {}),

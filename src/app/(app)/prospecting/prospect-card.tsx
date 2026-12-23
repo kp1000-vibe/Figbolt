@@ -34,14 +34,13 @@ export function ProspectCard({ prospect }: { prospect: ScoredProspect }) {
       employeeCount: prospect.employeeCount,
       description: prospect.description,
       whyThisAccount: prospect.whyThisAccount,
-      contact: primary
-        ? {
-            firstName: primary.firstName,
-            lastName: primary.lastName,
-            title: primary.title,
-            email: primary.email,
-          }
-        : null,
+      // Two or three people per company; the first gets the draft.
+      contacts: prospect.contacts.slice(0, 3).map((c) => ({
+        firstName: c.firstName,
+        lastName: c.lastName,
+        title: c.title,
+        email: c.email,
+      })),
       emailDraft: prospect.emailDraft,
     });
     setBusy(false);
@@ -141,6 +140,11 @@ export function ProspectCard({ prospect }: { prospect: ScoredProspect }) {
                 </li>
               ))}
             </ul>
+            {prospect.contacts.length > 1 && (
+              <p className="mt-1.5 text-2xs text-text-subtle">
+                Write to {primary!.firstName} first, and to the others only if there is no reply.
+              </p>
+            )}
           </>
         )}
       </CardBody>

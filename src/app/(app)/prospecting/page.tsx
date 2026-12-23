@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { requireCtx } from '@/server/context';
 import { deriveIcp, findLookalikes } from '@/server/intelligence/prospecting';
 import { getEnrichmentProvider } from '@/server/intelligence/enrichment';
+import { customerWords, reachOutNow, SIGNAL_DAYS, STRONG_SIGNALS } from '@/server/intelligence/reach-out';
 import { PageShell } from '@/components/layout/app-shell';
 import {
   Badge,
@@ -15,7 +16,7 @@ import {
   SectionLabel,
   Stat,
 } from '@/components/ui/primitives';
-import { CitationList } from '@/components/ai/citation';
+import { CitationChip, CitationList } from '@/components/ai/citation';
 import { ProspectCard } from './prospect-card';
 import { NavIcon, Sparkle } from '@/components/layout/icons';
 import { money, moneyShort, number } from '@/lib/utils';
@@ -38,21 +39,92 @@ export default async function ProspectingPage({
   const params = await searchParams;
   const ctx = await requireCtx();
 
-  const icp = await deriveIcp(ctx, 10);
   const provider = getEnrichmentProvider();
-  const prospects = icp ? await findLookalikes(ctx, icp, { limit: 12, query: params.q }) : [];
+  const [icp, now, words] = await Promise.all([deriveIcp(ctx), reachOutNow(ctx), customerWords(ctx)]);
+  const found = icp ? await findLookalikes(ctx, icp, { limit: 12, query: params.q }) : null;
+  const prospects = found?.prospects ?? [];
 
   return (
     <PageShell wide>
       <PageHeader
         title="Prospecting"
-        description="Find companies that look like the customers who closed fastest — with the reasoning and the outreach angle attached."
+        description="Who to contact now, what your customers say, and companies like the ones you already win."
         eyebrow={
-          <Badge tone={provider.live ? 'success' : 'accent'}>
-            {provider.live ? `${provider.name} connected` : 'Fixture enrichment'}
-          </Badge>
+          provider.live ? (
+            <Badge tone="success">{provider.name} connected</Badge>
+          ) : found?.connected ? (
+            <Badge tone="accent">Sample companies</Badge>
+          ) : undefined
         }
       />
+
+      {/* ── Who to contact now ──────────────────────────────────────────── */}
+      <Card className="mt-5">
+        <CardHeader>
+          <div>
+            <CardTitle>Contact now</CardTitle>
+            <p className="mt-0.5 text-2xs text-text-subtle">
+              From the last {SIGNAL_DAYS} days, and not answered yet. Lost deals that came back are first.
+            </p>
+          </div>
+        </CardHeader>
+        <CardBody className="pt-0">
+          {now.length === 0 ? (
+            <p className="text-xs text-text-muted">Nobody is waiting. New messages, meetings and requests appear here.</p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {now.map((r) => (
+                <li key={r.accountId} className="py-3 first:pt-0 last:pb-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link href={`/accounts/${r.accountId}`} className="inline-flex min-h-6 items-center text-sm font-medium text-text hover:text-accent-text">
+                      {r.name}
+                    </Link>
+                    {r.cameBack && <Badge tone="success">Came back</Badge>}
+                    {r.signals.length >= STRONG_SIGNALS && <Badge tone="warning">{r.signals.length} signals</Badge>}
+                  </div>
+                  <ul className="mt-1 space-y-1">
+                    {r.signals.slice(0, 3).map((s) => (
+                      <li key={`${s.source.id}-${s.label}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-muted">
+                        <span className="min-w-0 break-words">{s.label}</span>
+                        <CitationChip source={{ ...s.source, label: 'Source' }} />
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardBody>
+      </Card>
+
+      {words.length > 0 && (
+        <Card className="mt-5">
+          <CardHeader>
+            <div>
+              <CardTitle>In your customers’ words</CardTitle>
+              <p className="mt-0.5 text-2xs text-text-subtle">
+                What they push back on most, over 90 days. Use these words in your emails and posts.
+              </p>
+            </div>
+          </CardHeader>
+          <CardBody className="pt-0">
+            <ul className="space-y-3">
+              {words.map((w) => (
+                <li key={w.category} className="min-w-0">
+                  <p className="text-xs font-medium text-text">
+                    <span className="capitalize">{w.category.replace(/_/g, ' ')}</span>{' '}
+                    <span className="font-normal text-text-subtle">
+                      {w.customers} {w.customers === 1 ? 'customer' : 'customers'}
+                    </span>
+                  </p>
+                  <p className="mt-0.5 text-xs break-words text-text-muted text-pretty">“{w.quote}”</p>
+                  <div className="mt-1"><CitationChip source={w.source} /></div>
+                </li>
+              ))}
+            </ul>
+          </CardBody>
+        </Card>
+      )}
 
       {!icp ? (
         <EmptyState
@@ -69,7 +141,7 @@ export default async function ProspectingPage({
               <div>
                 <CardTitle>Your ideal customer, derived from outcomes</CardTitle>
                 <p className="mt-0.5 text-2xs text-text-subtle">
-                  Built from your {icp.sampleSize} fastest closed-won deals — not from a form
+                  Built from your {icp.sampleSize} won deals, not from a form
                 </p>
               </div>
               <Badge tone="accent">
@@ -121,6 +193,14 @@ export default async function ProspectingPage({
                 </div>
 
                 <div>
+                  {icp.signers.length > 0 && (
+                    <div className="mb-4">
+                      <SectionLabel>Who decides</SectionLabel>
+                      <p className="mt-1 text-xs text-text-muted">
+                        {icp.signers.map((s) => `${s.value} (${s.count})`).join(', ')}
+                      </p>
+                    </div>
+                  )}
                   <SectionLabel>What they were buying for</SectionLabel>
                   {icp.commonThemes.length === 0 ? (
                     <p className="mt-1.5 text-xs text-text-subtle">
@@ -175,11 +255,11 @@ export default async function ProspectingPage({
             {prospects.length === 0 ? (
               <EmptyState
                 icon={<NavIcon name="building" />}
-                title="No candidates returned"
+                title={found?.connected ? 'No companies found' : 'No company data source connected'}
                 description={
-                  provider.live
-                    ? 'The enrichment provider returned nothing for this profile. Try widening the query.'
-                    : 'The fixture provider had no match for that query. Clear it to see the full candidate pool.'
+                  found?.connected
+                    ? 'Nothing matched this profile. Try a wider search.'
+                    : 'Figbolt only suggests real companies, so this stays empty until a data source such as Apollo is connected. Your customer profile above is ready to search with.'
                 }
               />
             ) : (
@@ -194,20 +274,31 @@ export default async function ProspectingPage({
             )}
           </div>
 
-          {!provider.live && (
+          {found && found.leftOut.length > 0 && (
+            <Card className="mt-6">
+              <CardBody className="pt-4">
+                <SectionLabel>Left out</SectionLabel>
+                <p className="mt-1 text-2xs text-text-subtle">Check a few. If a good company was cut, change the rule that cut it.</p>
+                <ul className="mt-2 space-y-1">
+                  {found.leftOut.map((c) => (
+                    <li key={c.name} className="text-xs text-text-muted">
+                      <span className="font-medium text-text">{c.name}</span>: {c.reason}
+                    </li>
+                  ))}
+                </ul>
+              </CardBody>
+            </Card>
+          )}
+
+          {!provider.live && found?.connected && (
             <Card className="mt-6 border-accent-border bg-accent-subtle">
               <CardBody className="pt-4">
                 <p className="text-xs font-semibold text-accent-text">
-                  Running on fixture enrichment
+                  These companies are samples
                 </p>
                 <p className="mt-1.5 text-2xs leading-relaxed text-accent-text/85 text-pretty">
-                  Candidates come from a built-in pool so the full flow — ICP derivation, scoring,
-                  angle selection, drafting and review — runs with no data vendor. Set{' '}
-                  <code className="font-mono">APOLLO_API_KEY</code> with{' '}
-                  <code className="font-mono">INTEGRATION_MODE=live</code> to use real data; the
-                  provider interface in <code className="font-mono">enrichment.ts</code> also fits
-                  Clay, People Data Labs and Clearbit-style services. Figbolt does not scrape sites
-                  whose terms prohibit it.
+                  They are invented, to show how this works in the demo. A real workspace never sees
+                  them: it shows companies only from a connected data source.
                 </p>
               </CardBody>
             </Card>

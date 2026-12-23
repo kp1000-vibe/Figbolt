@@ -309,6 +309,16 @@ await flow('contact-detail', async () => {
   await go('/contacts'); await page.locator('main a[href^="/contacts/"]').first().click(); await page.waitForURL(/contacts\/con/); await page.waitForTimeout(1500);
   const b = await page.locator('main button').allInnerTexts(); return b.slice(0, 8).join(', ').replace(/\s+/g, ' ');
 });
+await flow('prospecting', async () => {
+  await go('/prospecting'); const t = await page.locator('main').innerText();
+  for (const want of [/Contact now/, /In your customers.{1,3}words/, /Your ideal customer/, /Who decides/i, /These companies are samples/]) expect(want.test(t), 'missing ' + want);
+  const row = page.locator('main a[href^="/inbox/email/"], main a[href^="/meetings/"]'); expect(await row.count(), 'no reason links to its source');
+  await page.screenshot({ path: OUT + '/prospecting.png', fullPage: true });
+  await page.getByRole('button', { name: 'Review outreach' }).first().click(); await page.waitForTimeout(500);
+  const d = await page.getByRole('dialog').innerText(); expect(/I will not write again/.test(d), 'draft has no way out'); expect(!/audit trail|exceptions start/.test(d), 'draft is still the canned one');
+  await page.screenshot({ path: OUT + '/prospecting-draft.png' });
+  await page.getByRole('button', { name: 'Add to CRM and save draft' }).click(); await page.getByText(/saved a draft|no draft was created|Queued for approval/i).first().waitFor({ timeout: 20000 });
+});
 await flow('theme-toggle', async () => {
   await go('/home'); await page.getByRole('radio', { name: 'Dark' }).click(); await page.waitForTimeout(400);
   const dark = await page.evaluate(() => (document.documentElement.dataset.theme || '') + ' ' + document.documentElement.className);

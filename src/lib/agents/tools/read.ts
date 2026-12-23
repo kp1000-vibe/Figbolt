@@ -886,13 +886,15 @@ registerTool(
         };
       }
 
-      const candidates = await findLookalikes(ctx, icp, {
+      const { connected, prospects: candidates } = await findLookalikes(ctx, icp, {
         limit: input.limit,
         ...(input.query ? { query: input.query } : {}),
       });
 
       return {
-        summary: `Derived an ICP from ${icp.sampleSize} won deals and found ${candidates.length} lookalike ${
+        summary: !connected
+          ? `Derived an ICP from ${icp.sampleSize} won deals. No company data source is connected, so there are no new companies to suggest.`
+          : `Derived an ICP from ${icp.sampleSize} won deals and found ${candidates.length} lookalike ${
           candidates.length === 1 ? 'company' : 'companies'
         }.`,
         data: {

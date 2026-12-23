@@ -1,5 +1,5 @@
-import { sql } from 'drizzle-orm';
-import { accounts, type SourceRef } from '@/db/schema';
+import { eq, sql } from 'drizzle-orm';
+import { accounts, workspaces, type SourceRef } from '@/db/schema';
 import { getLanguageModel } from '@/lib/ai';
 import { s } from '@/lib/ai/providers/structured';
 import { scope, type Ctx } from '../context';
@@ -32,6 +32,8 @@ export type IcpProfile = {
   averageCycleDays: number;
   tiers: { value: string; count: number }[];
   countries: { value: string; count: number }[];
+  /** Job titles of the people who decide at those customers. */
+  signers: { value: string; count: number }[];
   /** Themes those customers raised — what they were actually buying for. */
   commonThemes: string[];
   /** Prose description the model wrote from the above, for the outreach angle. */
@@ -47,7 +49,7 @@ export type IcpProfile = {
  * where the fit was obvious, which is precisely what a lookalike search should
  * target.
  */
-export async function deriveIcp(ctx: Ctx, limit = 10): Promise<IcpProfile | null> {
+export async function deriveIcp(ctx: Ctx, limit = 50): Promise<IcpProfile | null> {
   const won = await rawQuery<{
     account_id: string;
     name: string;
@@ -105,8 +107,26 @@ export async function deriveIcp(ctx: Ctx, limit = 10): Promise<IcpProfile | null
     `,
   ).catch(() => [] as { name: string; n: number }[]);
 
+  // Who decided: the named buyer where we know one, else the main contact.
+  const signers = await rawQuery<{ value: string; count: number }>(
+    ctx,
+    sql`
+      SELECT c.title AS value, count(DISTINCT c.account_id)::int AS count
+      FROM contacts c
+      WHERE c.workspace_id = ${ctx.workspaceId} AND c.deleted_at IS NULL AND c.title IS NOT NULL AND c.title <> ''
+        AND c.account_id IN (${sql.join(won.map((w) => sql`${w.account_id}`), sql`, `)})
+        AND (c.buying_role IN ('economic_buyer', 'decision_maker')
+          OR (c.is_primary AND NOT EXISTS (
+            SELECT 1 FROM contacts d
+            WHERE d.workspace_id = c.workspace_id AND d.account_id = c.account_id AND d.deleted_at IS NULL
+              AND d.buying_role IN ('economic_buyer', 'decision_maker')
+          )))
+      GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 4
+    `,
+  );
+
   const evidence = await search(ctx, {
-    query: `${won.map((w) => w.name).join(' ')} why they bought goals`,
+    query: `${won.slice(0, 10).map((w) => w.name).join(' ')} why they bought goals`,
     scopes: ['transcripts', 'meetings', 'notes'],
     limit: 8,
   });
@@ -138,7 +158,7 @@ export async function deriveIcp(ctx: Ctx, limit = 10): Promise<IcpProfile | null
   const narrative =
     result.value.narrative ||
     [
-      `Your ${won.length} fastest closes average $${averageDealValue.toLocaleString()} and ${averageCycleDays} days.`,
+      `Your ${won.length} won deals average $${averageDealValue.toLocaleString()} and ${averageCycleDays} days.`,
       industries[0] ? `${industries[0].value} is the most common industry (${industries[0].count} of ${won.length}).` : '',
       employeeCounts.length > 0
         ? `Headcount ranges ${employeeCounts[0]!.toLocaleString()}–${employeeCounts.at(-1)!.toLocaleString()}.`
@@ -168,6 +188,7 @@ export async function deriveIcp(ctx: Ctx, limit = 10): Promise<IcpProfile | null
     averageCycleDays,
     tiers,
     countries,
+    signers,
     commonThemes: themes.map((t) => t.name),
     narrative,
     evidence: [
@@ -197,6 +218,13 @@ export type ScoredProspect = ProspectCandidate & {
   alreadyInCrm: boolean;
 };
 
+export type ProspectSearch = {
+  /** False when no company data source is available to this workspace. */
+  connected: boolean;
+  prospects: ScoredProspect[];
+  leftOut: { name: string; reason: string }[];
+};
+
 /**
  * Score candidates against the derived ICP.
  *
@@ -208,8 +236,21 @@ export async function findLookalikes(
   ctx: Ctx,
   icp: IcpProfile,
   options: { limit?: number; query?: string } = {},
-): Promise<ScoredProspect[]> {
+): Promise<ProspectSearch> {
   const provider = getEnrichmentProvider();
+
+  const [workspace] = await ctx.db
+    .select({ isDemo: workspaces.isDemo, context: workspaces.companyContext })
+    .from(workspaces)
+    .where(eq(workspaces.id, ctx.workspaceId))
+    .limit(1);
+
+  // The built-in companies are invented. They exist to show the feature in
+  // the demo, and must never be offered to a real business as leads.
+  if (!provider.live && !workspace?.isDemo) return { connected: false, prospects: [], leftOut: [] };
+
+  const whatWeSell = workspace?.context?.whatWeSell?.trim() ?? '';
+  const competitors = (workspace?.context?.competitors ?? []).map((c) => c.trim().toLowerCase()).filter(Boolean);
 
   const candidates = await provider.findSimilar({
     industries: icp.industries.map((i) => i.value),
@@ -241,7 +282,7 @@ export async function findLookalikes(
     if (industryMatch) {
       factors.push({
         label: 'Industry match',
-        detail: `${candidate.industry} — ${industryMatch.count} of your ${icp.sampleSize} fastest closes`,
+        detail: `${candidate.industry} — ${industryMatch.count} of your ${icp.sampleSize} won deals`,
         weight: 22,
       });
     }
@@ -322,16 +363,27 @@ export async function findLookalikes(
       whyThisAccount,
       angle,
       angleLabel: labelForAngle(candidate, icp),
-      emailDraft: draftEmail(candidate, icp, angle),
-      linkedinDraft: draftLinkedin(candidate, angle),
+      emailDraft: draftEmail(candidate, icp, whatWeSell),
+      linkedinDraft: draftLinkedin(candidate, icp, whatWeSell),
       alreadyInCrm,
     };
   });
 
-  return scored
-    .filter((c) => !c.alreadyInCrm)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, options.limit ?? 12);
+  const isCompetitor = (c: ScoredProspect) => competitors.includes(c.name.toLowerCase());
+  const open = scored.filter((c) => !c.alreadyInCrm && !isCompetitor(c)).sort((a, b) => b.score - a.score);
+  const prospects = open.slice(0, options.limit ?? 12);
+
+  // What was cut, with the rule that cut it, so a bad rule can be noticed.
+  const leftOut = [
+    ...scored.filter(isCompetitor).map((c) => ({ name: c.name, reason: 'Listed as a competitor in your company settings' })),
+    ...scored.filter((c) => c.alreadyInCrm && !isCompetitor(c)).map((c) => ({ name: c.name, reason: 'Already in your CRM' })),
+    ...open.slice(options.limit ?? 12).map((c) => ({
+      name: c.name,
+      reason: `Fit score ${c.score}${c.factors.find((f) => f.weight < 0) ? `: ${c.factors.find((f) => f.weight < 0)!.detail}` : ''}`,
+    })),
+  ].slice(0, 8);
+
+  return { connected: true, prospects, leftOut };
 }
 
 const DECAY = [1, 0.8, 0.65, 0.5, 0.4, 0.3, 0.25, 0.2];
@@ -366,58 +418,65 @@ function pickAngle(candidate: ProspectCandidate, icp: IcpProfile): string {
   }
   if (candidate.industry) {
     const match = icp.industries.find((i) => i.value === candidate.industry);
-    if (match) return `${candidate.industry} peers are among our fastest implementations`;
+    if (match) return `${candidate.industry} is where you win most often`;
   }
   return 'Profile matches the customers who see value fastest';
 }
 
 /**
- * Draft outreach.
+ * Draft a first message.
  *
- * Written from the scoring factors so the opening line references something
- * real about the company. Generic outbound is worse than none, and a draft a
- * rep has to rewrite entirely has not saved them anything.
+ * Says only what is known: something public about them, what this business
+ * sells in its own words, and one question. It never names another customer
+ * (that is theirs to share), never claims results, and offers something small
+ * before asking for anyone's time. With nothing specific to open on, it opens
+ * plainly rather than inventing a reason.
  */
-function draftEmail(
-  candidate: ProspectCandidate,
-  icp: IcpProfile,
-  angle: string,
-): { subject: string; body: string } {
-  const first = candidate.contacts[0];
-  const name = first?.firstName ?? 'there';
-  const peer = icp.basedOn[0]?.name;
-
+function draftEmail(candidate: ProspectCandidate, icp: IcpProfile, whatWeSell: string): { subject: string; body: string } {
+  const name = candidate.contacts[0]?.firstName ?? 'there';
+  const theme = icp.commonThemes[0];
   return {
-    subject: candidate.industry
-      ? `${candidate.name} + ops workflows`
-      : `A question about how ${candidate.name} handles exceptions`,
+    subject: theme ? `${theme} at ${candidate.name}` : `A question for ${candidate.name}`,
     body: [
       `Hi ${name},`,
       '',
-      `${angle}.`,
+      opener(candidate, icp),
       '',
-      peer
-        ? `We work with ${peer} and similar teams, where the problem was usually the same: exceptions start as an email, nobody owns them, and there is no audit trail when someone asks what happened.`
-        : 'The pattern we usually find is that exceptions start as an email, nobody owns them, and there is no audit trail when someone asks what happened.',
+      ...(whatWeSell ? [`What we do: ${sentence(whatWeSell)}`, ''] : []),
+      theme
+        ? `The thing we get asked about most is ${theme.toLowerCase()}. Is that something you are working on at the moment?`
+        : 'Is that something you need help with at the moment?',
       '',
-      first?.title
-        ? `Given you look after ${first.title.toLowerCase()}, is that a problem you recognise — or have you already solved it?`
-        : 'Is that a problem you recognise, or have you already solved it?',
+      'If so, reply and I will send a short example that fits your business. No call needed.',
       '',
-      'Happy to be told it is not relevant.',
+      'If it is not relevant, just say so and I will not write again.',
     ].join('\n'),
   };
 }
 
-function draftLinkedin(candidate: ProspectCandidate, angle: string): string {
-  const first = candidate.contacts[0];
+function draftLinkedin(candidate: ProspectCandidate, icp: IcpProfile, whatWeSell: string): string {
+  const theme = icp.commonThemes[0];
   return [
-    `Hi ${first?.firstName ?? 'there'} — ${angle.charAt(0).toLowerCase()}${angle.slice(1)}.`,
-    '',
-    `Curious how ${candidate.name} handles operational exceptions today: is it a proper workflow, or still email and a spreadsheet?`,
-    '',
-    'No pitch — genuinely interested in whether it is a problem for you.',
-  ].join('\n');
+    `Hi ${candidate.contacts[0]?.firstName ?? 'there'}. ${opener(candidate, icp)}`,
+    theme
+      ? `Is ${theme.toLowerCase()} something you are working on at the moment?`
+      : whatWeSell
+        ? `We do this: ${sentence(whatWeSell)} Is that something you need at the moment?`
+        : 'Could I ask how you handle this today?',
+  ].join('\n\n');
+}
+
+function opener(candidate: ProspectCandidate, icp: IcpProfile): string {
+  const seen = candidate.intentSignal ?? candidate.growthSignal;
+  if (seen) return `I saw this about ${candidate.name}: ${seen.charAt(0).toLowerCase()}${seen.slice(1).replace(/[.]+$/, '')}.`;
+  return candidate.industry && icp.industries.some((i) => i.value === candidate.industry)
+    ? `I am writing because we work with ${candidate.industry.toLowerCase()} businesses like ${candidate.name}.`
+    : `I am writing to see whether we could be useful to ${candidate.name}.`;
+}
+
+function sentence(text: string): string {
+  const first = (text.split(/(?<=[.!?])\s+/)[0] ?? text).trim();
+  return /[.!?]$/.test(first) ? first : `${first}.`;
 }
 
 /* ── Helpers ──────────────────────────────────────────────────────────────── */

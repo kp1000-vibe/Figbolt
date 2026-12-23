@@ -125,6 +125,8 @@ registerTool(
           await ingestEmail(ctx, { emailId: row.id });
           const { proposeEmailTasks } = await import('@/server/email/propose');
           await proposeEmailTasks(ctx, row.id);
+          const { flagWaitingEmails } = await import('@/server/email/safety');
+          await flagWaitingEmails(ctx, row.id);
         } catch (err) {
           console.error(`[log_emails] extraction failed for ${row.id}:`, (err as Error).message);
         }
